@@ -48,6 +48,8 @@ func _connect_signals() -> void:
 		EventBus.hud_message.connect(_on_hud_message)
 	if not EventBus.hud_update_requested.is_connected(refresh_all):
 		EventBus.hud_update_requested.connect(refresh_all)
+	if EventBus.has_signal("save_completed") and not EventBus.save_completed.is_connected(_on_save_completed):
+		EventBus.save_completed.connect(_on_save_completed)
 
 
 func refresh_all() -> void:
@@ -123,6 +125,15 @@ func _on_gimmick_unlocked(gimmick_id: String) -> void:
 
 func _on_hud_message(text: String, duration_sec: float) -> void:
 	show_toast(text, duration_sec)
+
+
+func _on_save_completed(arg1: Variant = null, arg2: Variant = null) -> void:
+	if arg2 is bool:
+		var is_auto_or_ok: bool = bool(arg2)
+		if arg1 is int:
+			show_toast("✓  AUTO-SAVED (SLOT %d)" % int(arg1) if is_auto_or_ok else "✓  SAVED (SLOT %d)" % int(arg1), 2.0)
+		elif is_auto_or_ok:
+			show_toast("✓  GAME SAVED", 2.0)
 
 
 func _build_ui() -> void:
@@ -287,12 +298,22 @@ func _refresh_badges() -> void:
 
 	for bid in CreatrezUITheme.BADGE_ORDER:
 		var earned := GameState.has_badge(bid)
-		var dot := Label.new()
-		dot.text = "◆" if earned else "◇"
-		dot.add_theme_font_size_override("font_size", 14)
-		var col: Color = CreatrezUITheme.BADGE_COLORS.get(bid, CreatrezUITheme.ACCENT_GOLD)
-		dot.add_theme_color_override("font_color", col if earned else Color(0.35, 0.4, 0.48, 0.6))
-		_badges_row.add_child(dot)
+		var btex := CreatrezUITheme.load_badge_icon(bid)
+		if btex != null:
+			var bicon := TextureRect.new()
+			bicon.texture = btex
+			bicon.custom_minimum_size = Vector2(20, 20)
+			bicon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			bicon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			bicon.modulate = Color.WHITE if earned else Color(0.28, 0.33, 0.42, 0.42)
+			_badges_row.add_child(bicon)
+		else:
+			var dot := Label.new()
+			dot.text = "◆" if earned else "◇"
+			dot.add_theme_font_size_override("font_size", 14)
+			var col: Color = CreatrezUITheme.BADGE_COLORS.get(bid, CreatrezUITheme.ACCENT_GOLD)
+			dot.add_theme_color_override("font_color", col if earned else Color(0.35, 0.4, 0.48, 0.6))
+			_badges_row.add_child(dot)
 
 
 func _refresh_gimmicks() -> void:

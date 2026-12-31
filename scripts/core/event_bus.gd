@@ -59,11 +59,18 @@ signal inventory_changed(item_id: String, new_count: int)
 signal pokedex_updated(species_id: String, seen: bool, caught: bool)
 signal money_changed(new_amount: int)
 
+# --- Audio, Shop & Settings ---
+signal bgm_requested(track_id: String)
+signal shop_requested(shop_id: String)
+signal settings_requested()
+signal evolution_requested(evolutions: Array)
+signal move_learn_requested(requests: Array)
+
 # --- UI, HUD & Persistence ---
 signal hud_update_requested()
 signal hud_message(text: String, duration_sec: float)
 signal menu_opened(menu_id: String)
 signal menu_closed(menu_id: String)
-signal save_completed(path: String, success: bool)
+signal save_completed(slot: int, is_auto: bool)
 signal load_completed(path: String, success: bool)
 signal game_reset()

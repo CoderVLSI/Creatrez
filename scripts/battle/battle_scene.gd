@@ -312,7 +312,7 @@ func _spawn_active_models() -> void:
 	_replace_creature_model("enemy", engine.get_active("enemy"))
 
 
-func _replace_creature_model(side: String, creature: Dictionary) -> void:
+func _replace_creature_model(side: String, creature: Dictionary, form_suffix: String = "") -> void:
 	var anchor := player_anchor if side == "player" else enemy_anchor
 	for child in anchor.get_children():
 		child.queue_free()
@@ -323,16 +323,25 @@ func _replace_creature_model(side: String, creature: Dictionary) -> void:
 
 	var sp_id := str(creature.get("species_id", ""))
 	var model_id := str(creature.get("model_id", sp_id))
-	var path := "res://assets/models/%s.glb" % model_id
-	var model := _try_load_glb(path)
+	var model: Node3D = null
+	if form_suffix != "":
+		model = _try_load_glb("res://assets/models/%s_%s.glb" % [model_id, form_suffix])
+	elif bool(creature.get("is_gmax", false)):
+		model = _try_load_glb("res://assets/models/%s_gmax.glb" % model_id)
+	elif bool(creature.get("is_mega", false)):
+		model = _try_load_glb("res://assets/models/%s_mega.glb" % model_id)
+
+	if model == null:
+		model = _try_load_glb("res://assets/models/%s.glb" % model_id)
 	if model == null:
 		model = _build_procedural_creature(creature)
 
 	anchor.add_child(model)
 	# Face opponent across the arena
 	var target_pos := ENEMY_SPAWN if side == "player" else PLAYER_SPAWN
-	model.look_at(Vector3(target_pos.x, model.global_position.y, target_pos.z), Vector3.UP)
-	model.rotate_y(PI)
+	if model.global_position.distance_squared_to(Vector3(target_pos.x, model.global_position.y, target_pos.z)) > 0.01:
+		model.look_at(Vector3(target_pos.x, model.global_position.y, target_pos.z), Vector3.UP)
+		model.rotate_y(PI)
 
 	# Normalize small starters up to heroic stadium size
 	var raw_h := _compute_visual_height(model)
@@ -551,6 +560,13 @@ func _play_event(ev: Dictionary) -> void:
 				return
 		"mega":
 			var side := str(ev.get("side", "player"))
+			var cr: Dictionary = ev.get("creature", engine.get_active(side))
+			var sp_id := str(cr.get("species_id", ""))
+			var m_id := str(cr.get("model_id", sp_id))
+			var mega_check := _try_load_glb("res://assets/models/%s_mega.glb" % m_id)
+			if mega_check != null:
+				mega_check.queue_free()
+				_replace_creature_model(side, cr, "mega")
 			var node := _player_model if side == "player" else _enemy_model
 			var accent := Color.from_string(str(ev.get("accent_color", "#FDE047")), Color(1.0, 0.85, 0.25))
 			gimmick_banner.emit("MEGA EVOLUTION!", str(ev.get("form_name", "")), accent)
@@ -578,9 +594,17 @@ func _play_event(ev: Dictionary) -> void:
 			_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
 		"dynamax":
 			var side := str(ev.get("side", "player"))
+			var is_gmax := bool(ev.get("is_gmax", false))
+			if is_gmax:
+				var cr: Dictionary = ev.get("creature", engine.get_active(side))
+				var sp_id := str(cr.get("species_id", ""))
+				var m_id := str(cr.get("model_id", sp_id))
+				var gmax_check := _try_load_glb("res://assets/models/%s_gmax.glb" % m_id)
+				if gmax_check != null:
+					gmax_check.queue_free()
+					_replace_creature_model(side, cr, "gmax")
 			var node := _player_model if side == "player" else _enemy_model
 			var base_s := _player_base_scale if side == "player" else _enemy_base_scale
-			var is_gmax := bool(ev.get("is_gmax", false))
 			var col := Color.from_string(str(ev.get("tint_color", "#EC4899")), Color(0.93, 0.28, 0.6))
 			gimmick_banner.emit("GIGANTAMAX!" if is_gmax else "DYNAMAX!", str(ev.get("display_name", "")), col)
 			_play_sfx("res://assets/audio/dynamax_roar.wav")
@@ -598,6 +622,9 @@ func _play_event(ev: Dictionary) -> void:
 			vfx.play_dynamax_revert(node, side, base_s)
 			if not await _wait_sec(0.55):
 				return
+			var cr: Dictionary = ev.get("creature", engine.get_active(side))
+			if not cr.is_empty():
+				_replace_creature_model(side, cr)
 			_emit_ui_state()
 		"attack":
 			var side := str(ev.get("side", "player"))
@@ -642,10 +669,15 @@ func _play_event(ev: Dictionary) -> void:
 		"capture_attempt":
 			var shakes := int(ev.get("shakes", 0))
 			var caught := bool(ev.get("caught", false))
+			var ball_id := str(ev.get("ball_id", "capture_orb"))
 			var b_col := Color.from_string(str(ev.get("ball_color", "#E5484D")), Color(0.9, 0.28, 0.3))
+			var orb_model := _try_load_glb("res://assets/models/%s.glb" % ball_id)
+			if orb_model == null:
+				orb_model = _try_load_glb("res://assets/models/capture_orb.glb")
 			_play_sfx("res://assets/audio/orb_throw.wav")
-			vfx.play_capture_orb(PLAYER_SPAWN + Vector3(0, 1.5, 0), _enemy_model, b_col, shakes, caught)
-			await get_tree().create_timer(1.2 + float(shakes) * 0.6).timeout
+			vfx.play_capture_orb(PLAYER_SPAWN + Vector3(0, 1.5, 0), _enemy_model, b_col, shakes, caught, orb_model)
+			if not await _wait_sec(1.2 + float(shakes) * 0.6):
+				return
 		"capture_success":
 			_play_sfx("res://assets/audio/capture_success.wav")
 			if not await _wait_sec(0.4):
@@ -685,6 +717,12 @@ func _set_camera_mode(mode: String, focus: Vector3, duration: float) -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta
+	# Subtle lively procedural idle breathing/hover sway on active creatures (zero allocs)
+	if _player_model != null and is_instance_valid(_player_model):
+		_player_model.position.y = sin(_elapsed * 2.4) * 0.045
+	if _enemy_model != null and is_instance_valid(_enemy_model):
+		_enemy_model.position.y = sin(_elapsed * 2.1 + 1.4) * 0.055
+
 	if camera == null:
 		return
 	if _cam_timer > 0.0:
@@ -718,21 +756,47 @@ func _load_audio_cached(res_path: String) -> AudioStream:
 	return stream
 
 
+func _get_volume_db(is_bgm: bool) -> float:
+	var muted := false
+	var master_v := 1.0
+	var track_v := 0.8 if is_bgm else 1.0
+	var ss := get_node_or_null("/root/SaveSystem")
+	if ss != null:
+		var s: Variant = ss.call("get_settings") if ss.has_method("get_settings") else ss.get("settings")
+		if s is Dictionary:
+			muted = bool(s.get("muted", false))
+			master_v = float(s.get("master_volume", 1.0))
+			track_v = float(s.get("bgm_volume" if is_bgm else "sfx_volume", track_v))
+	if muted or master_v * track_v <= 0.001:
+		return -80.0
+	return linear_to_db(clampf(master_v * track_v, 0.001, 1.0)) + (-6.0 if is_bgm else 0.0)
+
+
 func _play_sfx(res_path: String) -> void:
 	if sfx_player == null or not is_instance_valid(sfx_player):
 		return
 	var stream := _load_audio_cached(res_path)
 	if stream != null:
+		sfx_player.volume_db = _get_volume_db(false)
 		sfx_player.stream = stream
 		sfx_player.play()
 
 
 func _play_bgm_for_context(context: Dictionary) -> void:
-	if bgm_player == null:
+	if bgm_player == null or not is_instance_valid(bgm_player):
 		return
-	var kind := str(context.get("kind", "wild"))
-	var path := "res://assets/audio/bgm_battle_gym.wav" if (kind == "gym" or kind == "champion" or kind == "rival") else "res://assets/audio/bgm_battle_wild.wav"
+	var kind := str(context.get("kind", "wild")).to_lower()
+	var zone_id := str(context.get("zone_id", "")).to_lower()
+	var path := "res://assets/audio/bgm_battle_wild.wav"
+	if kind == "champion" or kind == "villain_boss" or zone_id == "eclipse_sanctum" or zone_id == "crownhold_arena":
+		path = "res://assets/audio/bgm_battle_finale.wav"
+	elif kind == "gym" or kind == "gym_leader" or kind == "rival" or kind == "elite_four":
+		path = "res://assets/audio/bgm_battle_gym.wav"
 	var stream := _load_audio_cached(path)
 	if stream != null:
+		if stream is AudioStreamWAV:
+			var wav := stream as AudioStreamWAV
+			wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		bgm_player.volume_db = _get_volume_db(true)
 		bgm_player.stream = stream
 		bgm_player.play()

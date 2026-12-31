@@ -123,6 +123,7 @@ func _build_ui() -> void:
 		["pc", "PC BOX"],
 		["bag", "BAG"],
 		["dex", "CREATUREDEX"],
+		["trainer", "TRAINER CARD"],
 		["badges", "BADGES & STORY"],
 		["system", "SAVE & TITLE"],
 	]
@@ -153,7 +154,7 @@ func _switch_tab(tab_id: String) -> void:
 		var active: bool = (str(tid) == tab_id)
 		var accent := CreatrezUITheme.ACCENT_GOLD if active else CreatrezUITheme.ACCENT_CYAN
 		var bg := Color(0.14, 0.21, 0.34, 0.98) if active else Color("#0f172a")
-		CreatrezUITheme.style_button(btn, accent, bg, 0.10, 12)
+		CreatrezUITheme.style_button(btn, accent, bg, 0.10, 11)
 
 	for c in _content_container.get_children():
 		c.queue_free()
@@ -167,6 +168,8 @@ func _switch_tab(tab_id: String) -> void:
 			_render_bag_tab()
 		"dex":
 			_render_dex_tab()
+		"trainer":
+			_render_trainer_card_tab()
 		"badges":
 			_render_badges_tab()
 		"system":
@@ -479,15 +482,14 @@ func _render_bag_tab() -> void:
 		)
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 12)
-		if str(def.get("category", "")) == "orb":
-			var orb_tex := CreatrezUITheme.load_art("icon_bag_orb")
-			if orb_tex != null:
-				var orb_icon := TextureRect.new()
-				orb_icon.texture = orb_tex
-				orb_icon.custom_minimum_size = Vector2(28, 28)
-				orb_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				orb_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				hb.add_child(orb_icon)
+		var itex := CreatrezUITheme.load_item_icon(str(item_id), str(def.get("category", "")))
+		if itex != null:
+			var icon := TextureRect.new()
+			icon.texture = itex
+			icon.custom_minimum_size = Vector2(28, 28)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			hb.add_child(icon)
 		var name_l := Label.new()
 		name_l.text = str(def.get("name", item_id))
 		name_l.custom_minimum_size = Vector2(180, 0)
@@ -633,12 +635,24 @@ func _render_badges_tab() -> void:
 		)
 		var cvb := VBoxContainer.new()
 		cvb.alignment = BoxContainer.ALIGNMENT_CENTER
-		var glyph := Label.new()
-		glyph.text = "◆" if earned else "◇"
-		glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		glyph.add_theme_font_size_override("font_size", 28)
-		glyph.add_theme_color_override("font_color", col if earned else CreatrezUITheme.TEXT_DIM)
-		cvb.add_child(glyph)
+		var btex := CreatrezUITheme.load_badge_icon(bid)
+		if btex != null:
+			var bcenter := CenterContainer.new()
+			var bicon := TextureRect.new()
+			bicon.texture = btex
+			bicon.custom_minimum_size = Vector2(46, 46)
+			bicon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			bicon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			bicon.modulate = Color.WHITE if earned else Color(0.28, 0.33, 0.42, 0.42)
+			bcenter.add_child(bicon)
+			cvb.add_child(bcenter)
+		else:
+			var glyph := Label.new()
+			glyph.text = "◆" if earned else "◇"
+			glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			glyph.add_theme_font_size_override("font_size", 28)
+			glyph.add_theme_color_override("font_color", col if earned else CreatrezUITheme.TEXT_DIM)
+			cvb.add_child(glyph)
 		var nm := Label.new()
 		nm.text = str(def.get("name", bid))
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -726,6 +740,120 @@ func _render_badges_tab() -> void:
 		vb.add_child(row)
 
 
+# --- TAB: TRAINER CARD ---
+
+func _render_trainer_card_tab() -> void:
+	var center := CenterContainer.new()
+	_content_container.add_child(center)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(760, 410)
+	card.add_theme_stylebox_override(
+		"panel",
+		CreatrezUITheme.make_panel_style(Color(0.05, 0.09, 0.19, 0.96), CreatrezUITheme.ACCENT_GOLD, 0.0, 6, 18, 0.55, 28, 22)
+	)
+	center.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+	card.add_child(vb)
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 20)
+	if not GameState.starter_id.is_empty():
+		top.add_child(CreatrezUITheme.create_portrait_widget(GameState.starter_id, Vector2(96, 96)))
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	var nm := Label.new()
+	nm.text = "LEAGUE CARD — %s" % GameState.player_name.to_upper()
+	nm.add_theme_font_size_override("font_size", 24)
+	nm.add_theme_color_override("font_color", CreatrezUITheme.ACCENT_GOLD)
+	info.add_child(nm)
+	var meta := Label.new()
+	meta.text = "Zone: %s  •  Money: ₽ %d  •  Play Time: %s" % [
+		CreatrezUITheme.get_zone_display_name(GameState.active_zone),
+		GameState.money,
+		CreatrezUITheme.format_play_time(GameState.play_time_seconds),
+	]
+	meta.add_theme_font_size_override("font_size", 14)
+	meta.add_theme_color_override("font_color", CreatrezUITheme.TEXT_WHITE)
+	info.add_child(meta)
+	var dex_lbl := Label.new()
+	dex_lbl.text = "CREATUREDEX PROGRESS: %d / 50 CAUGHT (%d SEEN)" % [GameState.pokedex_caught.size(), GameState.pokedex_seen.size()]
+	dex_lbl.add_theme_font_size_override("font_size", 12)
+	dex_lbl.add_theme_color_override("font_color", CreatrezUITheme.ACCENT_CYAN)
+	info.add_child(dex_lbl)
+	var dex_bar := ProgressBar.new()
+	dex_bar.max_value = 50
+	dex_bar.value = GameState.pokedex_caught.size()
+	dex_bar.show_percentage = false
+	dex_bar.custom_minimum_size = Vector2(0, 12)
+	var dstyles := CreatrezUITheme.make_hp_bar_styles(float(GameState.pokedex_caught.size()) / 50.0)
+	dex_bar.add_theme_stylebox_override("background", dstyles[0])
+	dex_bar.add_theme_stylebox_override("fill", dstyles[1])
+	info.add_child(dex_bar)
+	top.add_child(info)
+	vb.add_child(top)
+
+	# 4 Gym Badges row
+	var brow := HBoxContainer.new()
+	brow.alignment = BoxContainer.ALIGNMENT_CENTER
+	brow.add_theme_constant_override("separation", 22)
+	for bid in CreatrezUITheme.BADGE_ORDER:
+		var earned := GameState.has_badge(bid)
+		var btex := CreatrezUITheme.load_badge_icon(bid)
+		var bvb := VBoxContainer.new()
+		bvb.alignment = BoxContainer.ALIGNMENT_CENTER
+		if btex != null:
+			var bicon := TextureRect.new()
+			bicon.texture = btex
+			bicon.custom_minimum_size = Vector2(56, 56)
+			bicon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			bicon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			bicon.modulate = Color.WHITE if earned else Color(0.25, 0.30, 0.38, 0.38)
+			bvb.add_child(bicon)
+		var bl := Label.new()
+		var def := CreatrezItems.get_item(bid)
+		bl.text = str(def.get("name", bid))
+		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bl.add_theme_font_size_override("font_size", 11)
+		bl.add_theme_color_override("font_color", Color.WHITE if earned else CreatrezUITheme.TEXT_DIM)
+		bvb.add_child(bl)
+		brow.add_child(bvb)
+	vb.add_child(brow)
+
+	# 3 Gimmick Gear icons row
+	var grow := HBoxContainer.new()
+	grow.alignment = BoxContainer.ALIGNMENT_CENTER
+	grow.add_theme_constant_override("separation", 24)
+	for gd in [
+		["mega_ring", "icon_mega_watch", "Mega Watch"],
+		["z_ring", "icon_z_ring", "Z-Power Ring"],
+		["dynamax_band", "icon_dynamax_band", "Dynamax Band"],
+	]:
+		var unlocked := GameState.has_gimmick(str(gd[0]))
+		var gvb := VBoxContainer.new()
+		gvb.alignment = BoxContainer.ALIGNMENT_CENTER
+		var gtex := CreatrezUITheme.load_art(str(gd[1]))
+		if gtex != null:
+			var gicon := TextureRect.new()
+			gicon.texture = gtex
+			gicon.custom_minimum_size = Vector2(52, 52)
+			gicon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			gicon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			gicon.modulate = Color.WHITE if unlocked else Color(0.25, 0.30, 0.38, 0.38)
+			gvb.add_child(gicon)
+		var gl := Label.new()
+		gl.text = str(gd[2])
+		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		gl.add_theme_font_size_override("font_size", 11)
+		gl.add_theme_color_override("font_color", CreatrezUITheme.ACCENT_GOLD if unlocked else CreatrezUITheme.TEXT_DIM)
+		gvb.add_child(gl)
+		grow.add_child(gvb)
+	vb.add_child(grow)
+
+
 # --- TAB: SAVE & TITLE ---
 
 func _render_system_tab() -> void:
@@ -737,7 +865,7 @@ func _render_system_tab() -> void:
 	center.add_child(vb)
 
 	var info := Label.new()
-	info.text = "Zone: %s\nPlay Time: %s\nSave Slot: user://save.json" % [
+	info.text = "Zone: %s\nPlay Time: %s" % [
 		CreatrezUITheme.get_zone_display_name(GameState.active_zone),
 		CreatrezUITheme.format_play_time(GameState.play_time_seconds),
 	]
@@ -760,6 +888,16 @@ func _render_system_tab() -> void:
 			_show_status("✕  Failed to save game.", CreatrezUITheme.ACCENT_CORAL)
 	)
 	vb.add_child(save_btn)
+
+	var settings_btn := Button.new()
+	settings_btn.text = "  SETTINGS  "
+	settings_btn.custom_minimum_size = Vector2(340, 44)
+	CreatrezUITheme.style_button(settings_btn, CreatrezUITheme.ACCENT_VIOLET, Color("#0f172a"), 0.12, 15)
+	settings_btn.pressed.connect(func():
+		if EventBus != null and EventBus.has_signal("settings_requested"):
+			EventBus.emit_signal("settings_requested")
+	)
+	vb.add_child(settings_btn)
 
 	var title_btn := Button.new()
 	title_btn.text = "  RETURN TO TITLE  "

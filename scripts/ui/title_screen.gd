@@ -209,6 +209,17 @@ func _build_ui() -> void:
 	_btn_controls.pressed.connect(func(): show_controls_overlay(true))
 	menu_box.add_child(_btn_controls)
 
+	var btn_settings := Button.new()
+	btn_settings.text = "  SETTINGS"
+	btn_settings.custom_minimum_size = Vector2(300, 42)
+	btn_settings.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	CreatrezUITheme.style_button(btn_settings, CreatrezUITheme.ACCENT_VIOLET, Color("#0f172a"), 0.14, 16)
+	btn_settings.pressed.connect(func():
+		if EventBus != null and EventBus.has_signal("settings_requested"):
+			EventBus.emit_signal("settings_requested")
+	)
+	menu_box.add_child(btn_settings)
+
 	_btn_quit = Button.new()
 	_btn_quit.text = "  QUIT"
 	_btn_quit.custom_minimum_size = Vector2(300, 42)

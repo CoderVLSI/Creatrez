@@ -278,37 +278,44 @@ func play_capture_orb(
 	target_node: Node3D,
 	ball_color: Color,
 	shakes: int,
-	caught: bool
+	caught: bool,
+	orb_model: Node3D = null
 ) -> void:
 	if target_node == null or not is_instance_valid(target_node):
+		if orb_model != null and is_instance_valid(orb_model):
+			orb_model.queue_free()
 		return
 	var target_pos := target_node.global_position
 	var orb_root := Node3D.new()
 	orb_root.position = origin_pos
 	add_child(orb_root)
 
-	# Stylized two-tone Capture Orb
-	var body := MeshInstance3D.new()
-	var s_mesh := SphereMesh.new()
-	s_mesh.radius = 0.24
-	s_mesh.height = 0.48
-	body.mesh = s_mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = ball_color
-	mat.metallic = 0.45
-	mat.roughness = 0.22
-	mat.emission_enabled = true
-	mat.emission = ball_color * 0.35
-	body.material_override = mat
-	orb_root.add_child(body)
+	if orb_model != null and is_instance_valid(orb_model):
+		orb_model.scale = Vector3.ONE * 0.85
+		orb_root.add_child(orb_model)
+	else:
+		# Stylized two-tone Capture Orb fallback
+		var body := MeshInstance3D.new()
+		var s_mesh := SphereMesh.new()
+		s_mesh.radius = 0.24
+		s_mesh.height = 0.48
+		body.mesh = s_mesh
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = ball_color
+		mat.metallic = 0.45
+		mat.roughness = 0.22
+		mat.emission_enabled = true
+		mat.emission = ball_color * 0.35
+		body.material_override = mat
+		orb_root.add_child(body)
 
-	var band := MeshInstance3D.new()
-	var t_mesh := TorusMesh.new()
-	t_mesh.inner_radius = 0.21
-	t_mesh.outer_radius = 0.255
-	band.mesh = t_mesh
-	band.material_override = _make_emissive_mat(Color.WHITE, 1.8, 1.0)
-	orb_root.add_child(band)
+		var band := MeshInstance3D.new()
+		var t_mesh := TorusMesh.new()
+		t_mesh.inner_radius = 0.21
+		t_mesh.outer_radius = 0.255
+		band.mesh = t_mesh
+		band.material_override = _make_emissive_mat(Color.WHITE, 1.5, 1.0)
+		orb_root.add_child(band)
 
 	var tw := create_tween()
 	var mid := origin_pos.lerp(target_pos, 0.5) + Vector3(0, 3.6, 0)

@@ -227,6 +227,7 @@ func _build_oakhaven_village() -> void:
 	# NPCs
 	_add_npc("prof_alder", "Professor Alder", Vector3(-3.0, 0.0, -0.5), Color("#10B981"), Color("#F8FAFC"), "Talk to Professor Alder [E]")
 	_add_npc("rival_leo", "Leo", Vector3(4.2, 0.0, -1.5), Color("#F59E0B"), Color("#0F172A"), "Talk to Leo [E]")
+	_add_npc("mart_clerk", "Poké Mart", Vector3(-5.8, 0.0, 6.2), Color("#0EA5E9"), Color("#F8FAFC"), "Shop Poké Mart [E]")
 
 	# Heal Beacon
 	_add_heal_beacon(Vector3(5.5, 0.0, 6.5))
@@ -445,10 +446,67 @@ func _build_stadium(
 		_build_lamp(corner, accent)
 
 	_try_spawn_glb("res://assets/models/stadium_arena.glb", Vector3(0.0, 0.0, -2.0), 0.85)
+	_decorate_gym_theme(zone_id, accent)
 
 	_add_npc(leader_id, leader_name, Vector3(0.0, 0.0, -5.5), accent, Color("#0F172A"), leader_prompt)
+	_add_npc("mart_clerk", "Poké Mart", Vector3(-8.5, 0.0, 11.0), Color("#0EA5E9"), Color("#F8FAFC"), "Shop Poké Mart [E]")
 	_add_heal_beacon(Vector3(8.5, 0.0, 11.0))
 	_add_portal(Vector3(0.0, 0.0, 17.5), return_zone, return_spawn, "Exit Stadium", Color("#06B6D4"))
+
+
+func _decorate_gym_theme(gym_zone_id: String, accent: Color) -> void:
+	match gym_zone_id:
+		"verdant_stadium":
+			# Glowing leaf arch pillars, moss turf rings, warm emerald lantern sconces
+			for ring_r in [7.2, 11.2]:
+				_add_torus(ring_r, 0.22, Vector3(0.0, 0.08, 0.0), Color("#15803D"), 0.85, 0.0)
+			for x in [-10.5, 10.5]:
+				for z in [-8.0, 0.0, 8.0]:
+					_add_cylinder(0.42, 0.55, 5.8, Vector3(x, 2.9, z), Color("#14532D"), 0.82)
+					_add_sphere(0.85, Vector3(x, 6.2, z), Color("#22C55E"), 0.5, 0.0, true, Color("#4ADE80"), 1.35)
+					_build_lamp(Vector3(x * 0.82, 0.0, z), Color("#86EFAC"))
+			var leaf_arch := _add_torus(10.8, 0.45, Vector3(0.0, 7.6, -8.0), Color("#22C55E"), 0.35, 0.1, true, Color("#4ADE80"), 1.4)
+			leaf_arch.rotation.x = PI * 0.5
+		"crucible_stadium":
+			# Dark basalt monoliths, glowing amber magma rings/channels, forge braziers
+			_add_torus(8.5, 0.48, Vector3(0.0, 0.08, 0.0), Color("#EA580C"), 0.25, 0.1, true, Color("#F97316"), 1.8)
+			for x in [-9.0, 9.0]:
+				_add_box(Vector3(0.65, 0.1, 24.0), Vector3(x, 0.06, 0.0), Color("#F97316"), 0.2, 0.0, true, Color("#FB923C"), 1.6)
+			for i in range(6):
+				var ang := (TAU / 6.0) * i + 0.52
+				var mx := cos(ang) * 14.5
+				var mz := sin(ang) * 14.5
+				_add_box(Vector3(1.8, 6.4, 1.8), Vector3(mx, 3.2, mz), Color("#1C1917"), 0.75, 0.25)
+				_add_cylinder(0.95, 0.65, 1.2, Vector3(mx * 0.78, 0.6, mz * 0.78), Color("#292524"), 0.6, 0.4)
+				_add_sphere(0.55, Vector3(mx * 0.78, 1.45, mz * 0.78), Color("#FDBA74"), 0.15, 0.0, true, Color("#F97316"), 2.0)
+			var forge_light := OmniLight3D.new()
+			forge_light.light_color = Color("#FB923C")
+			forge_light.light_energy = 1.6
+			forge_light.omni_range = 22.0
+			forge_light.shadow_enabled = false
+			forge_light.position = Vector3(0.0, 4.0, -3.0)
+			add_child(forge_light)
+		"maelstrom_stadium":
+			# Gleaming sapphire moat ring, twin fountain pillars, cyan reflective disc
+			_add_torus(11.8, 1.15, Vector3(0.0, 0.07, 0.0), Color("#0284C7"), 0.12, 0.25, true, Color("#38BDF8"), 1.15)
+			_add_cylinder(3.9, 3.9, 0.05, Vector3(0.0, 0.06, 0.0), Color("#0EA5E9"), 0.08, 0.3, true, Color("#7DD3FC"), 0.75)
+			for side in [-1.0, 1.0]:
+				var px: float = side * 10.5
+				_add_cylinder(0.75, 1.0, 6.5, Vector3(px, 3.25, -8.5), Color("#0C4A6E"), 0.22, 0.35)
+				_add_torus(1.25, 0.14, Vector3(px, 4.6, -8.5), Color("#38BDF8"), 0.15, 0.2, true, Color("#7DD3FC"), 1.8)
+				_add_cylinder(0.32, 0.8, 3.6, Vector3(px, 6.6, -8.5), Color("#BAE6FD"), 0.1, 0.0, true, Color("#38BDF8"), 1.5)
+		"stormspire_stadium":
+			# Metallic tesla pylons, glowing gold lightning arcs/rings, elevated cloud rim
+			for i in range(6):
+				var ang := (TAU / 6.0) * i + 0.25
+				var px := cos(ang) * 14.0
+				var pz := sin(ang) * 14.0
+				_add_cylinder(0.28, 0.68, 8.8, Vector3(px, 4.4, pz), Color("#475569"), 0.32, 0.78)
+				_add_torus(1.15, 0.12, Vector3(px, 6.4, pz), Color("#FACC15"), 0.2, 0.4, true, Color("#FDE047"), 2.1)
+				_add_torus(0.85, 0.10, Vector3(px, 7.6, pz), Color("#38BDF8"), 0.2, 0.4, true, Color("#7DD3FC"), 2.0)
+				_add_sphere(0.45, Vector3(px, 9.0, pz), Color("#FEF08A"), 0.1, 0.0, true, Color("#FACC15"), 2.4)
+			var cloud_rim := _add_torus(16.0, 1.35, Vector3(0.0, 11.5, 0.0), Color("#312E81"), 0.6, 0.1, true, accent, 0.9)
+			floating_props.append(cloud_rim)
 
 
 func _build_crownhold_arena() -> void:
@@ -700,7 +758,10 @@ func _add_npc(npc_id: String, npc_name: String, pos: Vector3, body_color: Color,
 	npc.set_meta("prompt_text", prompt)
 	npc.set_meta("interact_radius", 3.1)
 
-	var glb_path := "res://assets/models/%s.glb" % npc_id
+	var model_key := npc_id
+	if model_key.begins_with("rival_leo"):
+		model_key = "rival_leo"
+	var glb_path := "res://assets/models/%s.glb" % model_key
 	if not _try_spawn_glb_child(npc, glb_path, Vector3.ZERO, 1.0):
 		# Multi-part stylized human fallback (shoes, legs, torso/coat, arms, head, hair/eyes)
 		var pants_mat := _make_mat(Color("#1E293B"), 0.7)

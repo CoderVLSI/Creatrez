@@ -495,9 +495,58 @@ func start_wild_battle(species_id: String, level: int, zone_id: String, override
 func handle_npc_interaction(npc_id: String, current_zone: String) -> void:
 	var zone := _normalize_zone(current_zone)
 	match npc_id:
+		"mart_clerk":
+			if EventBus.has_signal("shop_requested"):
+				EventBus.emit_signal("shop_requested", "default_mart")
+			else:
+				EventBus.hud_message.emit("Poké Mart is opening soon!", 2.2)
+		"mom":
+			if not GameState.has_flag("has_starter"):
+				EventBus.dialogue_requested.emit(
+					["Good morning, sweetie! Today's the big day—Professor Alder is waiting outside in Oakhaven Village with three Starter Capture Orbs just for you! Head out the front door when you're ready!"],
+					"Mom",
+					{"node_id": "", "choices": [], "next_id": ""}
+				)
+			else:
+				GameState.heal_all_party()
+				EventBus.dialogue_requested.emit(
+					["Look how strong you and your partner look! Rest in your bed anytime if you need to heal up. Good luck in the Crownhold Stadiums!"],
+					"Mom",
+					{"node_id": "", "choices": [], "next_id": ""}
+				)
+		"starter_orb_sproutling", "starter_orb_cindercub", "starter_orb_droplett":
+			if GameState.has_flag("has_starter"):
+				EventBus.hud_message.emit("You already chose your first partner!", 2.2)
+				return
+			var sp_id := npc_id.trim_prefix("starter_orb_")
+			var label_map := {
+				"sproutling": "Sproutling (Grass)",
+				"cindercub": "Cindercub (Fire)",
+				"droplett": "Droplett (Water)",
+			}
+			var sp_label := str(label_map.get(sp_id, sp_id.capitalize()))
+			current_node_id = "confirm_orb_" + sp_id
+			_last_dialogue_node_id = current_node_id
+			is_dialogue_active = true
+			EventBus.dialogue_requested.emit(
+				["This Capture Orb holds %s! Choose %s as your first partner?" % [sp_label, sp_id.capitalize()]],
+				"Starter Orb",
+				{
+					"node_id": current_node_id,
+					"choices": [
+						{"label": "Choose %s!" % sp_label, "action": "pick_starter_" + sp_id},
+						{"label": "Check the other orbs", "action": "cancel_orb"},
+					],
+					"next_id": "",
+				}
+			)
 		"prof_alder":
 			if not GameState.has_flag("has_starter"):
-				play_story_node("act1_starter_pick")
+				EventBus.dialogue_requested.emit(
+					["Welcome to Oakhaven Village! Three Starter Capture Orbs are resting on the lab table right beside me—walk up and press [E] on the Grass, Fire, or Water orb to choose your first partner!"],
+					"Professor Alder",
+					{"node_id": "", "choices": [], "next_id": ""}
+				)
 			elif zone == "dynamax_den" and GameState.has_flag("beat_rival_1") and not GameState.has_flag("unlocked_gimmicks"):
 				play_story_node("act2_unlock_gimmicks")
 			elif not GameState.has_flag("unlocked_gimmicks"):
@@ -689,6 +738,8 @@ func _on_battle_ended(result: Dictionary) -> void:
 		var badge_reward := str(ctx.get("badge_reward", ""))
 		if not badge_reward.is_empty():
 			GameState.add_badge(badge_reward)
+			if SaveSystem.has_method("auto_save"):
+				SaveSystem.call("auto_save")
 		if trainer_id != "" and not pending_post_battle_node.is_empty():
 			var next_node := pending_post_battle_node
 			pending_post_battle_node = ""
@@ -706,6 +757,10 @@ func _on_battle_ended(result: Dictionary) -> void:
 
 func _on_zone_changed(zone_id: String, _spawn_pos: Vector3) -> void:
 	var z := _normalize_zone(zone_id)
+	# Auto-save on entering major hub/stadium/finale zones once player has a starter
+	if GameState.has_flag("has_starter") and z in ["wild_area_south", "wild_area_north", "dynamax_den", "verdant_stadium", "crucible_stadium", "maelstrom_stadium", "stormspire_stadium", "crownhold_arena", "eclipse_sanctum"]:
+		if SaveSystem.has_method("auto_save"):
+			SaveSystem.call("auto_save")
 	# Auto-trigger key story beats on first entry to story zones
 	if z == "dynamax_den" and GameState.has_flag("beat_rival_1") and not GameState.has_flag("unlocked_gimmicks") and not is_dialogue_active:
 		call_deferred("play_story_node", "act2_den_scout")

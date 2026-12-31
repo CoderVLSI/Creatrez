@@ -285,6 +285,52 @@ static func load_art(name_no_ext: String) -> Texture2D:
 	return load_texture_safe("res://assets/art/%s.png" % name_no_ext)
 
 
+static func load_type_icon(type_name: String) -> Texture2D:
+	if type_name.is_empty():
+		return null
+	var key := type_name.to_lower().strip_edges()
+	return load_texture_safe("res://assets/icons/type_%s.png" % key)
+
+
+static func load_orb_icon(orb_id: String) -> Texture2D:
+	if not orb_id.is_empty():
+		var tex := load_texture_safe("res://assets/icons/orb_%s.png" % orb_id.to_lower())
+		if tex != null:
+			return tex
+	return load_art("icon_bag_orb")
+
+
+static func load_badge_icon(badge_id: String) -> Texture2D:
+	if badge_id.is_empty():
+		return null
+	var short_id := badge_id.to_lower().replace("_badge", "")
+	var tex := load_texture_safe("res://assets/icons/badge_%s.png" % short_id)
+	if tex != null:
+		return tex
+	return load_texture_safe("res://assets/icons/%s.png" % badge_id.to_lower())
+
+
+static func load_item_icon(item_id: String, category: String = "") -> Texture2D:
+	var id_low := item_id.to_lower()
+	if category == "orb" or id_low.ends_with("_orb") or id_low.ends_with("_ball") or id_low == "master_crown":
+		return load_orb_icon(id_low)
+	if category == "badge" or id_low.ends_with("_badge"):
+		return load_badge_icon(id_low)
+	var direct := load_texture_safe("res://assets/icons/item_%s.png" % id_low)
+	if direct != null:
+		return direct
+	match category:
+		"mega_stone":
+			return load_texture_safe("res://assets/icons/item_mega_stone.png")
+		"z_crystal":
+			return load_texture_safe("res://assets/icons/item_z_crystal.png")
+		"healing":
+			return load_texture_safe("res://assets/icons/item_potion.png")
+		"key":
+			return load_texture_safe("res://assets/icons/item_key.png")
+	return null
+
+
 const ART_PORTRAIT_MAP: Dictionary = {
 	"cindercub": "starter_fire",
 	"pyrehound": "starter_fire",

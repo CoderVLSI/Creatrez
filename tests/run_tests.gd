@@ -244,6 +244,21 @@ func _test_save_system(game_state: Node, save_system: Node) -> void:
 	_assert(deleted, "delete_save cleans up temp save")
 	_assert(not save_system.has_save(test_path), "has_save false after delete")
 
+	# Wave 4: 3-slot API & settings check
+	if save_system.has_method("list_slots"):
+		var slots: Array = save_system.list_slots()
+		_assert_eq(slots.size(), 3, "SaveSystem.list_slots() returns 3 slots")
+	if save_system.has_method("get_slot_summary"):
+		var sum1: Dictionary = save_system.get_slot_summary(1)
+		_assert(sum1.has("exists") and sum1.has("slot"), "get_slot_summary(1) returns exists & slot keys")
+	if save_system.has_method("get_settings"):
+		var cfg: Dictionary = save_system.get_settings()
+		_assert(cfg.has("master_volume") and cfg.has("bgm_volume") and cfg.has("sfx_volume") and cfg.has("muted"), "SaveSystem.get_settings() returns volume/mute keys")
+	var eb: Node = root.get_node_or_null("EventBus")
+	if eb != null:
+		for sig_name in ["save_completed", "bgm_requested", "shop_requested", "settings_requested", "evolution_requested", "move_learn_requested"]:
+			_assert(eb.has_signal(sig_name), "EventBus has Wave 4 signal '%s'" % sig_name)
+
 
 func _test_story_progression(game_state: Node) -> void:
 	_section("Story Progression & Flags")

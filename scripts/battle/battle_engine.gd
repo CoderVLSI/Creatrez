@@ -66,6 +66,8 @@ var outcome: String = ""
 var xp_awards: Dictionary = {}
 var participants: Dictionary = {}
 var caught_creature: Dictionary = {}
+var pending_evolutions: Array[Dictionary] = []
+var pending_move_learns: Array[Dictionary] = []
 
 ## If true, emits EventBus signals when running inside a SceneTree with EventBus autoload.
 var emit_bus_signals: bool = true
@@ -219,6 +221,8 @@ func start_battle(
 	xp_awards.clear()
 	participants.clear()
 	caught_creature.clear()
+	pending_evolutions.clear()
+	pending_move_learns.clear()
 
 	for c in p_party:
 		if c is Dictionary and not c.is_empty():
@@ -1503,7 +1507,8 @@ func award_xp(defeated: Dictionary) -> Array[Dictionary]:
 	var trainer_mult := 1.5 if is_trainer else 1.0
 	var total_xp: int = maxi(10, int(floor((base_exp * enemy_lv / 7.0) * trainer_mult)))
 
-	for c in player_party:
+	for p_idx in range(player_party.size()):
+		var c: Dictionary = player_party[p_idx]
 		if get_hp(c) <= 0:
 			continue
 		var uid := str(c.get("uid", ""))
@@ -1547,10 +1552,26 @@ func award_xp(defeated: Dictionary) -> Array[Dictionary]:
 							set_move_pp(c, m_id, int(m_def.get("pp", 15)))
 							events.append(_make_msg("%s learned %s!" % [str(c.get("name", "")), str(m_def["name"])]))
 							_emit_bus("battle_move_learned", [uid, m_id])
+						else:
+							pending_move_learns.append({
+								"party_index": p_idx,
+								"species_name": str(c.get("name", "")),
+								"move_id": m_id,
+								"move_name": str(m_def.get("name", m_id)),
+								"current_moves": cur_ids.duplicate(),
+							})
+							events.append(_make_msg("%s wants to learn %s!" % [str(c.get("name", "")), str(m_def.get("name", m_id))]))
 
 			# Evolution check
 			var evo := check_evolution(c)
 			if bool(evo.get("evolved", false)):
+				pending_evolutions.append({
+					"species_id": str(evo["from"]),
+					"evolved_id": str(evo["to"]),
+					"party_index": p_idx,
+					"name": str(evo["from_name"]),
+					"evolved_name": str(evo["to_name"]),
+				})
 				events.append({"kind": "evolve", "creature_uid": uid, "from": evo["from"], "to": evo["to"]})
 				events.append(_make_msg("What? %s evolved into %s!" % [str(evo["from_name"]), str(evo["to_name"])]))
 
@@ -1602,6 +1623,8 @@ func build_result() -> Dictionary:
 		"money_earned": money_earned,
 		"caught_creature": caught_creature.duplicate(true),
 		"player_party": player_party.duplicate(true),
+		"pending_evolutions": pending_evolutions.duplicate(true),
+		"pending_move_learns": pending_move_learns.duplicate(true),
 	}
 
 

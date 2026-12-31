@@ -196,6 +196,13 @@ func set_moves(moves: Array, enemy_types: Array = [], z_active: bool = false, dm
 		var type_col := CreatrezTypes.get_color(m_type)
 		var line2 := "%s • PP %d/%d%s" % [m_type.to_upper(), pp, max_pp, eff_tag]
 		btn.text = "%s\n%s" % [display_name, line2]
+		var t_icon := CreatrezUITheme.load_type_icon(m_type)
+		if t_icon != null:
+			btn.icon = t_icon
+			btn.expand_icon = true
+			btn.add_theme_constant_override("icon_max_width", 22)
+		else:
+			btn.icon = null
 		btn.disabled = (not _actions_enabled) or (pp <= 0)
 		btn.tooltip_text = "%s | %s | Pow: %s\n%s" % [
 			m_type,
@@ -900,6 +907,11 @@ func _open_bag_drawer() -> void:
 			continue
 		var b := Button.new()
 		b.text = "%s  ×%d" % [str(def.get("name", item_id)), qty]
+		var i_tex := CreatrezUITheme.load_item_icon(str(item_id), cat)
+		if i_tex != null:
+			b.icon = i_tex
+			b.expand_icon = true
+			b.add_theme_constant_override("icon_max_width", 24)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(0, 38)
 		var col := Color.from_string(str(def.get("color", "#06b6d4")), CreatrezUITheme.ACCENT_CYAN)

@@ -19,6 +19,11 @@ const PAUSE_SCENE_PATH: String = "res://scenes/ui/pause_menu.tscn"
 const BATTLE_SCENE_PATH: String = "res://scenes/battle/battle_scene.tscn"
 const BATTLE_HUD_SCENE_PATH: String = "res://scenes/ui/battle_hud.tscn"
 const WORLD_SCENE_PATH: String = "res://scenes/overworld/world.tscn"
+const SHOP_SCENE_PATH: String = "res://scenes/ui/shop_menu.tscn"
+const SETTINGS_SCENE_PATH: String = "res://scenes/ui/settings_menu.tscn"
+const SAVE_SLOTS_SCENE_PATH: String = "res://scenes/ui/save_slots_modal.tscn"
+const EVOLUTION_SCENE_PATH: String = "res://scenes/ui/evolution_screen.tscn"
+const MOVE_LEARN_SCENE_PATH: String = "res://scenes/ui/move_learn_modal.tscn"
 
 const _WorldManager := preload("res://scripts/overworld/world_manager.gd")
 const _StoryManager := preload("res://scripts/story/story_manager.gd")
@@ -31,6 +36,10 @@ var _battle_instance: Node = null
 var _battle_hud: Control = null
 var _battle_ending: bool = false
 var _scene_cache: Dictionary = {}
+var _audio_cache: Dictionary = {}
+
+var _bgm_player: AudioStreamPlayer = null
+var _current_bgm_track: String = ""
 
 var _ui_layer: CanvasLayer = null
 var _title_ui: Control = null
@@ -38,11 +47,20 @@ var _hud_ui: Control = null
 var _dialogue_ui: Control = null
 var _starter_ui: Control = null
 var _pause_ui: Control = null
+var _shop_ui: Control = null
+var _settings_ui: Control = null
+var _save_slots_ui: Control = null
+var _evo_ui: Control = null
+var _move_learn_ui: Control = null
 var _interact_banner: PanelContainer = null
 var _interact_label: Label = null
 
+var _pending_evos: Array = []
+var _pending_move_learns: Array = []
+
 
 func _ready() -> void:
+	_setup_bgm()
 	_setup_story()
 	_setup_world()
 	_setup_ui_layer()
@@ -59,6 +77,16 @@ func _exit_tree() -> void:
 		EventBus.dialogue_requested.disconnect(_on_dialogue_requested)
 	if EventBus.dialogue_ended.is_connected(_on_dialogue_ended):
 		EventBus.dialogue_ended.disconnect(_on_dialogue_ended)
+	if EventBus.zone_changed.is_connected(_on_zone_changed_bgm):
+		EventBus.zone_changed.disconnect(_on_zone_changed_bgm)
+	if EventBus.has_signal("bgm_requested") and EventBus.is_connected("bgm_requested", _play_bgm_track):
+		EventBus.disconnect("bgm_requested", _play_bgm_track)
+	if EventBus.has_signal("shop_requested") and EventBus.is_connected("shop_requested", _on_shop_requested):
+		EventBus.disconnect("shop_requested", _on_shop_requested)
+	if EventBus.has_signal("settings_requested") and EventBus.is_connected("settings_requested", _on_settings_requested):
+		EventBus.disconnect("settings_requested", _on_settings_requested)
+	if _bgm_player != null and is_instance_valid(_bgm_player):
+		_bgm_player.stop()
 	_clear_battle_scene()
 
 
@@ -182,26 +210,117 @@ func _build_interact_prompt_pill() -> void:
 	_ui_layer.add_child(_interact_banner)
 
 
+func _setup_bgm() -> void:
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.name = "ZoneBGMPlayer"
+	_bgm_player.volume_db = -8.0
+	add_child(_bgm_player)
+	_bgm_player.finished.connect(func():
+		if _bgm_player != null and is_instance_valid(_bgm_player) and mode != AppMode.BATTLE and _bgm_player.stream != null:
+			_bgm_player.play()
+	)
+
+
+func _play_bgm_track(track_id: String) -> void:
+	if _bgm_player == null or not is_instance_valid(_bgm_player):
+		return
+	if track_id.is_empty():
+		_bgm_player.stop()
+		_current_bgm_track = ""
+		return
+	var file_name := track_id if track_id.ends_with(".wav") else (track_id + ".wav")
+	if _current_bgm_track == file_name and _bgm_player.playing:
+		return
+	var res_path := "res://assets/audio/" + file_name
+	var stream: Variant = _audio_cache.get(res_path, null)
+	if stream == null:
+		if not ResourceLoader.exists(res_path):
+			_audio_cache[res_path] = false
+			return
+		stream = load(res_path)
+		_audio_cache[res_path] = stream if stream is AudioStream else false
+	if not (stream is AudioStream):
+		return
+	_apply_bgm_volume()
+	_current_bgm_track = file_name
+	_bgm_player.stream = stream as AudioStream
+	_bgm_player.play()
+
+
+func _apply_bgm_volume() -> void:
+	if _bgm_player == null or not is_instance_valid(_bgm_player):
+		return
+	var bgm_vol := 0.75
+	var muted := false
+	if SaveSystem.has_method("get_setting"):
+		bgm_vol = float(SaveSystem.call("get_setting", "bgm_volume", 0.75))
+		muted = bool(SaveSystem.call("get_setting", "muted", false))
+	elif GameState.get("settings") is Dictionary:
+		var st: Dictionary = GameState.get("settings")
+		bgm_vol = float(st.get("bgm_volume", 0.75))
+		muted = bool(st.get("muted", false))
+	if muted or bgm_vol <= 0.001:
+		_bgm_player.volume_db = -80.0
+	else:
+		_bgm_player.volume_db = linear_to_db(clampf(bgm_vol, 0.0, 1.0)) - 4.0
+
+
+func _play_zone_bgm(zone_id: String) -> void:
+	match zone_id:
+		"player_house", "player_bedroom", "oakhaven_village":
+			_play_bgm_track("bgm_oakhaven")
+		"wild_area_south", "wild_area_north", "dynamax_den":
+			_play_bgm_track("bgm_wild_area")
+		"verdant_stadium", "crucible_stadium", "maelstrom_stadium", "stormspire_stadium":
+			_play_bgm_track("bgm_stadium")
+		"crownhold_arena", "eclipse_sanctum":
+			_play_bgm_track("bgm_battle_finale")
+		_:
+			_play_bgm_track("bgm_wild_area")
+
+
+func _on_zone_changed_bgm(zone_id: String, _spawn_pos: Vector3) -> void:
+	if mode != AppMode.BATTLE and mode != AppMode.TITLE:
+		_play_zone_bgm(zone_id)
+
+
 func _connect_events() -> void:
 	EventBus.battle_requested.connect(_on_battle_requested)
 	EventBus.battle_ended.connect(_on_battle_ended)
 	EventBus.dialogue_requested.connect(_on_dialogue_requested)
 	EventBus.dialogue_ended.connect(_on_dialogue_ended)
+	EventBus.zone_changed.connect(_on_zone_changed_bgm)
+	if EventBus.has_signal("bgm_requested"):
+		EventBus.connect("bgm_requested", _play_bgm_track)
+	if EventBus.has_signal("shop_requested"):
+		EventBus.connect("shop_requested", _on_shop_requested)
+	if EventBus.has_signal("settings_requested"):
+		EventBus.connect("settings_requested", _on_settings_requested)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
+		if _shop_ui != null and is_instance_valid(_shop_ui) and _shop_ui.visible:
+			_close_modal(_shop_ui)
+			return
+		if _settings_ui != null and is_instance_valid(_settings_ui) and _settings_ui.visible:
+			_close_modal(_settings_ui)
+			return
+		if _save_slots_ui != null and is_instance_valid(_save_slots_ui) and _save_slots_ui.visible:
+			_close_modal(_save_slots_ui)
+			return
 		if mode == AppMode.OVERWORLD or mode == AppMode.PAUSE:
 			_toggle_pause_menu()
 
 
 # ==============================================================================
-# MODE TRANSITIONS
+# MODE TRANSITIONS & MODALS
 # ==============================================================================
 
 func _enter_title_mode() -> void:
 	_clear_battle_scene()
 	mode = AppMode.TITLE
+	_play_bgm_track("bgm_title")
 	if _world:
 		_world.set_world_active(false)
 	if _hud_ui:
@@ -212,6 +331,12 @@ func _enter_title_mode() -> void:
 		_starter_ui.visible = false
 	if _pause_ui:
 		_pause_ui.visible = false
+	if _shop_ui:
+		_shop_ui.visible = false
+	if _settings_ui:
+		_settings_ui.visible = false
+	if _save_slots_ui:
+		_save_slots_ui.visible = false
 	if _interact_banner:
 		_interact_banner.visible = false
 	if _title_ui:
@@ -219,7 +344,6 @@ func _enter_title_mode() -> void:
 		if _title_ui.has_method("refresh_save_state"):
 			_title_ui.call("refresh_save_state")
 	else:
-		# Fallback if title scene missing: jump straight into a new game
 		_on_new_game_requested()
 
 
@@ -238,6 +362,7 @@ func _enter_overworld_mode() -> void:
 	if _world:
 		_world.set_world_active(true)
 		_world.set_controls_enabled(true)
+	_play_zone_bgm(GameState.active_zone)
 
 
 func _on_new_game_requested() -> void:
@@ -246,10 +371,83 @@ func _on_new_game_requested() -> void:
 
 
 func _on_continue_requested() -> void:
+	if SaveSystem.has_method("list_slots") and _ensure_modal("_save_slots_ui", SAVE_SLOTS_SCENE_PATH) != null:
+		if _save_slots_ui.has_method("open_modal"):
+			_save_slots_ui.call("open_modal", "load")
+		else:
+			_save_slots_ui.visible = true
+		return
 	if SaveSystem.has_save():
 		SaveSystem.load_game()
 	_enter_overworld_mode()
 	_story.resume_campaign()
+
+
+func _on_shop_requested(shop_id: String = "default_mart") -> void:
+	var modal := _ensure_modal("_shop_ui", SHOP_SCENE_PATH)
+	if modal == null:
+		EventBus.hud_message.emit("Poké Mart is currently closed.", 2.0)
+		return
+	if _world:
+		_world.set_controls_enabled(false)
+	if _interact_banner:
+		_interact_banner.visible = false
+	if modal.has_method("open_shop"):
+		modal.call("open_shop", shop_id)
+	else:
+		modal.visible = true
+
+
+func _on_settings_requested() -> void:
+	var modal := _ensure_modal("_settings_ui", SETTINGS_SCENE_PATH)
+	if modal == null:
+		return
+	if _world and mode == AppMode.OVERWORLD:
+		_world.set_controls_enabled(false)
+	if modal.has_method("open_settings"):
+		modal.call("open_settings")
+	else:
+		modal.visible = true
+
+
+func _on_save_slot_selected(slot: int, slot_mode: String) -> void:
+	_close_modal(_save_slots_ui)
+	if slot_mode == "load":
+		if SaveSystem.has_method("load_game"):
+			SaveSystem.call("load_game", slot)
+		_enter_overworld_mode()
+		_story.resume_campaign()
+	elif slot_mode == "save":
+		if SaveSystem.has_method("save_game"):
+			var ok: bool = bool(SaveSystem.call("save_game", slot))
+			EventBus.hud_message.emit("Saved to Slot %d!" % slot if ok else "Save failed.", 2.2)
+
+
+func _ensure_modal(field_name: String, scene_path: String) -> Control:
+	var existing: Control = get(field_name)
+	if existing != null and is_instance_valid(existing):
+		return existing
+	var created := _instantiate_control(scene_path)
+	if created == null:
+		return null
+	_ui_layer.add_child(created)
+	created.visible = false
+	set(field_name, created)
+	if created.has_signal("closed"):
+		created.connect("closed", func(): _close_modal(created))
+	if field_name == "_save_slots_ui" and created.has_signal("slot_selected"):
+		created.connect("slot_selected", _on_save_slot_selected)
+	return created
+
+
+func _close_modal(modal: Control) -> void:
+	if modal != null and is_instance_valid(modal):
+		modal.visible = false
+	_apply_bgm_volume()
+	if mode == AppMode.OVERWORLD and _world:
+		_world.set_controls_enabled(true)
+	if _hud_ui and _hud_ui.has_method("refresh_all"):
+		_hud_ui.call("refresh_all")
 
 
 func _on_quit_requested() -> void:
@@ -387,6 +585,9 @@ func _on_battle_requested(context: Dictionary) -> void:
 		_hud_ui.visible = false
 	if _dialogue_ui:
 		_dialogue_ui.visible = false
+	if _bgm_player != null and is_instance_valid(_bgm_player):
+		_bgm_player.stop()
+		_current_bgm_track = ""
 	if _interact_banner:
 		_interact_banner.visible = false
 
@@ -540,11 +741,70 @@ func _on_battle_gimmick_banner(title: String, subtitle: String, _color: Color) -
 		_battle_hud.call("show_gimmick_banner", gid, title, subtitle)
 
 
-func _on_battle_ended(_result: Dictionary) -> void:
+func _on_battle_ended(result: Dictionary) -> void:
 	_battle_ending = true
 	_clear_battle_scene()
 	_battle_ending = false
+	_pending_evos = result.get("pending_evolutions", []).duplicate(true) if result.get("pending_evolutions", []) is Array else []
+	_pending_move_learns = result.get("pending_move_learns", []).duplicate(true) if result.get("pending_move_learns", []) is Array else []
 	_enter_overworld_mode()
+	if not _pending_evos.is_empty():
+		_show_pending_evolutions()
+	elif not _pending_move_learns.is_empty():
+		_show_next_move_learn()
+
+
+func _show_pending_evolutions() -> void:
+	var modal := _ensure_modal("_evo_ui", EVOLUTION_SCENE_PATH)
+	if modal == null or not modal.has_method("show_evolutions"):
+		_pending_evos.clear()
+		if not _pending_move_learns.is_empty():
+			_show_next_move_learn()
+		return
+	if _world:
+		_world.set_controls_enabled(false)
+	if modal.has_signal("finished") and not modal.is_connected("finished", _on_evolution_screen_finished):
+		modal.connect("finished", _on_evolution_screen_finished)
+	modal.call("show_evolutions", _pending_evos)
+	_pending_evos.clear()
+
+
+func _on_evolution_screen_finished() -> void:
+	_close_modal(_evo_ui)
+	if not _pending_move_learns.is_empty():
+		_show_next_move_learn()
+
+
+func _show_next_move_learn() -> void:
+	if _pending_move_learns.is_empty():
+		return
+	var modal := _ensure_modal("_move_learn_ui", MOVE_LEARN_SCENE_PATH)
+	if modal == null or not modal.has_method("show_request"):
+		_pending_move_learns.clear()
+		return
+	if _world:
+		_world.set_controls_enabled(false)
+	if modal.has_signal("decision_made") and not modal.is_connected("decision_made", _on_move_learn_decision):
+		modal.connect("decision_made", _on_move_learn_decision)
+	var req: Dictionary = _pending_move_learns.pop_front()
+	modal.call("show_request", req)
+
+
+func _on_move_learn_decision(party_index: int, forget_index: int, learn_move_id: String) -> void:
+	if forget_index >= 0 and party_index >= 0 and party_index < GameState.party.size():
+		var cr: Dictionary = GameState.party[party_index]
+		var moves: Variant = cr.get("moves", [])
+		if moves is Array and forget_index < moves.size():
+			var m_def: Dictionary = _DataRegistry.get_move(learn_move_id)
+			var max_pp: int = int(m_def.get("pp", 15))
+			if moves[forget_index] is Dictionary:
+				moves[forget_index] = {"id": learn_move_id, "pp": max_pp, "max_pp": max_pp}
+			else:
+				moves[forget_index] = learn_move_id
+			EventBus.party_changed.emit()
+	_close_modal(_move_learn_ui)
+	if not _pending_move_learns.is_empty():
+		_show_next_move_learn()
 
 
 func _clear_battle_scene() -> void:
