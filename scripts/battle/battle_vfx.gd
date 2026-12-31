@@ -13,12 +13,12 @@ const CreatrezTypes = preload("res://scripts/data/types.gd")
 var _dynamax_halos: Dictionary = {}
 
 
-func _make_emissive_mat(color: Color, energy: float = 2.6, alpha: float = 1.0) -> StandardMaterial3D:
+func _make_emissive_mat(color: Color, energy: float = 1.55, alpha: float = 1.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(color.r, color.g, color.b, alpha)
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = energy
+	mat.emission_energy_multiplier = minf(energy, 2.2)
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if alpha < 0.99:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

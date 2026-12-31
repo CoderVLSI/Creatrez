@@ -200,8 +200,7 @@ func set_moves(moves: Array, enemy_types: Array = [], z_active: bool = false, dm
 			str(power) if power > 0 else "—",
 			str(m_def.get("description", "")),
 		]
-		var bg := Color(type_col.r * 0.24, type_col.g * 0.24, type_col.b * 0.24, 0.94)
-		CreatrezUITheme.style_button(btn, type_col, bg, 0.08, 13)
+		_style_move_button(btn, type_col)
 		_move_meta.append({"id": m_id, "index": i, "pp": pp})
 
 
@@ -396,20 +395,20 @@ func _build_ui() -> void:
 	_player_plate.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_player_plate.offset_right = -28
 	_player_plate.offset_left = -388
-	_player_plate.offset_bottom = -202
-	_player_plate.offset_top = -302
+	_player_plate.offset_bottom = -170
+	_player_plate.offset_top = -268
 	add_child(_player_plate)
 
-	# BOTTOM COMMAND DOCK
+	# BOTTOM COMMAND DOCK (compact height for clear stadium pitch view)
 	var dock := PanelContainer.new()
 	dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	dock.offset_left = 18
 	dock.offset_right = -18
-	dock.offset_top = -192
-	dock.offset_bottom = -14
+	dock.offset_top = -162
+	dock.offset_bottom = -12
 	dock.add_theme_stylebox_override(
 		"panel",
-		CreatrezUITheme.make_panel_style(Color(0.04, 0.07, 0.14, 0.92), CreatrezUITheme.ACCENT_CYAN, 0.0, 4, 14, 0.55, 14, 12)
+		CreatrezUITheme.make_panel_style(Color(0.04, 0.07, 0.14, 0.92), CreatrezUITheme.ACCENT_CYAN, 0.0, 4, 14, 0.55, 12, 8)
 	)
 	add_child(dock)
 
@@ -527,8 +526,8 @@ func _build_ui() -> void:
 	_drawer_overlay.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_drawer_overlay.offset_right = -24
 	_drawer_overlay.offset_left = -384
-	_drawer_overlay.offset_bottom = -202
-	_drawer_overlay.offset_top = -520
+	_drawer_overlay.offset_bottom = -170
+	_drawer_overlay.offset_top = -480
 	_drawer_overlay.visible = false
 	_drawer_overlay.add_theme_stylebox_override(
 		"panel",
@@ -761,14 +760,48 @@ func _refresh_gimmick_buttons() -> void:
 	_style_gimmick_btn(_btn_dynamax, _can_dynamax, _use_dynamax, CreatrezUITheme.ACCENT_DYNAMAX, "★  DYNAMAX")
 
 
+func _style_move_button(btn: Button, type_col: Color) -> void:
+	var base_bg := type_col.darkened(0.45)
+	base_bg.a = 0.96
+	var border_col := type_col.lightened(0.18)
+	CreatrezUITheme.style_button(btn, border_col, base_bg, 0.08, 13)
+	# Ensure crisp high-contrast white text with dark outline on every type color
+	btn.add_theme_color_override("font_color", Color("#F8FAFC"))
+	btn.add_theme_color_override("font_hover_color", Color("#FFFFFF"))
+	btn.add_theme_color_override("font_focus_color", Color("#FFFFFF"))
+	btn.add_theme_color_override("font_pressed_color", Color("#0F172A"))
+	btn.add_theme_color_override("font_disabled_color", Color(0.75, 0.80, 0.88, 0.65))
+	btn.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.08, 0.92))
+	btn.add_theme_constant_override("outline_size", 3)
+
+
 func _style_gimmick_btn(btn: Button, available: bool, active: bool, accent: Color, base_label: String) -> void:
 	btn.disabled = (not available) or (not _actions_enabled)
+	if not available:
+		btn.text = "🔒 %s" % base_label
+		btn.tooltip_text = "LOCKED — progress further in the story to unlock this power."
+		var locked_bg := Color("#1E293B")
+		var locked_border := Color("#334155")
+		CreatrezUITheme.style_button(btn, locked_border, locked_bg, 0.12, 12)
+		btn.add_theme_color_override("font_color", Color("#64748B"))
+		btn.add_theme_color_override("font_disabled_color", Color("#64748B"))
+		btn.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.6))
+		btn.add_theme_constant_override("outline_size", 2)
+		return
+
 	btn.text = ("%s  [ON]" % base_label) if active else base_label
-	var bg := accent if active else Color(accent.r * 0.16, accent.g * 0.16, accent.b * 0.16, 0.9)
-	var border := Color.WHITE if active else accent
+	btn.tooltip_text = "Click to toggle %s for this turn!" % base_label
+	var bg := accent if active else Color(accent.r * 0.22, accent.g * 0.22, accent.b * 0.22, 0.95)
+	var border := Color.WHITE if active else accent.lightened(0.15)
 	CreatrezUITheme.style_button(btn, border, bg, 0.12, 12)
 	if active:
-		btn.add_theme_color_override("font_color", Color("#0f172a"))
+		btn.add_theme_color_override("font_color", Color("#0F172A"))
+		btn.add_theme_color_override("font_outline_color", Color(1.0, 1.0, 1.0, 0.3))
+		btn.add_theme_constant_override("outline_size", 1)
+	else:
+		btn.add_theme_color_override("font_color", Color("#F8FAFC"))
+		btn.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.08, 0.9))
+		btn.add_theme_constant_override("outline_size", 2)
 
 
 func _on_move_pressed(idx: int) -> void:

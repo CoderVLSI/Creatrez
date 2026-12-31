@@ -24,6 +24,9 @@ func build_zone(target_zone_id: String) -> void:
 	encounter_zone_id = target_zone_id
 
 	match zone_id:
+		"player_house", "player_bedroom":
+			zone_id = "player_house"
+			_build_player_house()
 		"oakhaven_village":
 			_build_oakhaven_village()
 		"wild_area_south":
@@ -45,8 +48,8 @@ func build_zone(target_zone_id: String) -> void:
 		"eclipse_sanctum":
 			_build_eclipse_sanctum()
 		_:
-			zone_id = "oakhaven_village"
-			_build_oakhaven_village()
+			zone_id = "player_house"
+			_build_player_house()
 
 
 func get_spawn_position(spawn_point: String = "default") -> Vector3:
@@ -66,28 +69,122 @@ func is_in_tall_grass(world_pos: Vector3) -> bool:
 # ZONE BUILDERS
 # ==============================================================================
 
+func _build_player_house() -> void:
+	zone_display_name = "Home — Your Bedroom"
+	_arena_radius = 6.2
+	spawn_points = {
+		"default": Vector3(-2.6, 0.5, -1.6), # Right next to the bed!
+		"from_village": Vector3(0.0, 0.5, 3.6),
+	}
+	_setup_sky_and_light(
+		Color("#3B82F6"), Color("#93C5FD"), Color("#1E293B"),
+		Color("#FFF1D6"), 0.85, -52.0, 28.0, Color("#1E1B18"), 0.002
+	)
+	_build_ground(Vector2(13.0, 12.0), Color("#7C5333"), 0.82)
+	_build_boundary_walls(6.0)
+
+	# Cozy room walls (back, left, right, front doorway wall)
+	_add_box(Vector3(12.4, 4.4, 0.35), Vector3(0.0, 2.2, -5.6), Color("#F5EFE6"), 0.9)
+	_add_box(Vector3(0.35, 4.4, 11.4), Vector3(-6.0, 2.2, 0.0), Color("#EFE6D8"), 0.9)
+	_add_box(Vector3(0.35, 4.4, 11.4), Vector3(6.0, 2.2, 0.0), Color("#EFE6D8"), 0.9)
+	_add_box(Vector3(4.5, 4.4, 0.35), Vector3(-3.8, 2.2, 5.6), Color("#E7DCCA"), 0.9)
+	_add_box(Vector3(4.5, 4.4, 0.35), Vector3(3.8, 2.2, 5.6), Color("#E7DCCA"), 0.9)
+	_add_box(Vector3(3.4, 1.5, 0.35), Vector3(0.0, 3.65, 5.6), Color("#E7DCCA"), 0.9)
+
+	# Baseboards & wainscoting trim
+	_add_box(Vector3(12.2, 0.28, 0.42), Vector3(0.0, 0.14, -5.52), Color("#5C3A21"), 0.85)
+	_add_box(Vector3(0.42, 0.28, 11.2), Vector3(-5.92, 0.14, 0.0), Color("#5C3A21"), 0.85)
+	_add_box(Vector3(0.42, 0.28, 11.2), Vector3(5.92, 0.14, 0.0), Color("#5C3A21"), 0.85)
+
+	# Woven centerpiece rug
+	_add_box(Vector3(5.8, 0.04, 4.4), Vector3(0.0, 0.02, 0.4), Color("#B91C1C"), 0.95)
+	_add_box(Vector3(5.0, 0.045, 3.6), Vector3(0.0, 0.024, 0.4), Color("#FDE68A"), 0.95)
+	_add_box(Vector3(4.4, 0.05, 3.0), Vector3(0.0, 0.028, 0.4), Color("#1E3A8A"), 0.95)
+
+	# 3D Bed (north-west corner, player spawns right next to it)
+	_add_box(Vector3(2.5, 0.36, 3.4), Vector3(-4.2, 0.18, -3.2), Color("#5C3A21"), 0.78) # frame
+	_add_box(Vector3(2.6, 1.45, 0.24), Vector3(-4.2, 0.72, -4.85), Color("#4A2E19"), 0.75) # headboard
+	_add_box(Vector3(2.3, 0.34, 3.2), Vector3(-4.2, 0.48, -3.2), Color("#F8FAFC"), 0.92) # mattress
+	_add_box(Vector3(1.5, 0.22, 0.72), Vector3(-4.2, 0.72, -4.2), Color("#FFFFFF"), 0.9) # pillow
+	_add_box(Vector3(2.34, 0.2, 2.2), Vector3(-4.2, 0.68, -2.58), Color("#0EA5E9"), 0.88) # blanket
+	_add_box(Vector3(2.36, 0.21, 0.4), Vector3(-4.2, 0.69, -3.55), Color("#E0F2FE"), 0.88) # blanket fold
+
+	# Nightstand + glowing bedside lamp
+	_add_box(Vector3(0.9, 0.72, 0.85), Vector3(-2.3, 0.36, -4.4), Color("#6B4423"), 0.78)
+	_add_cylinder(0.18, 0.22, 0.42, Vector3(-2.3, 0.94, -4.4), Color("#334155"), 0.4, 0.3)
+	_add_cylinder(0.22, 0.34, 0.38, Vector3(-2.3, 1.28, -4.4), Color("#FEF3C7"), 0.35, 0.0, true, Color("#FDE68A"), 1.6)
+	var bedside_light := OmniLight3D.new()
+	bedside_light.light_color = Color("#FDE68A")
+	bedside_light.light_energy = 1.65
+	bedside_light.omni_range = 7.0
+	bedside_light.position = Vector3(-2.3, 1.75, -4.2)
+	add_child(bedside_light)
+
+	# Warm ceiling fill light
+	var ceiling_light := OmniLight3D.new()
+	ceiling_light.light_color = Color("#FFF7ED")
+	ceiling_light.light_energy = 1.4
+	ceiling_light.omni_range = 14.0
+	ceiling_light.position = Vector3(0.0, 3.8, 0.0)
+	add_child(ceiling_light)
+
+	# Study desk & PC monitor (north-east corner)
+	_add_box(Vector3(2.8, 0.14, 1.3), Vector3(3.4, 0.92, -4.6), Color("#78350F"), 0.75)
+	_add_box(Vector3(0.16, 0.9, 1.15), Vector3(2.15, 0.45, -4.6), Color("#5C3A21"), 0.8)
+	_add_box(Vector3(0.16, 0.9, 1.15), Vector3(4.65, 0.45, -4.6), Color("#5C3A21"), 0.8)
+	_add_box(Vector3(1.1, 0.72, 0.1), Vector3(3.4, 1.48, -4.85), Color("#0F172A"), 0.3, 0.2)
+	_add_box(Vector3(0.98, 0.6, 0.06), Vector3(3.4, 1.48, -4.78), Color("#06B6D4"), 0.2, 0.0, true, Color("#06B6D4"), 1.3)
+	_add_box(Vector3(0.18, 0.24, 0.18), Vector3(3.4, 1.06, -4.85), Color("#334155"), 0.4, 0.4)
+
+	# Sunlit window on back wall
+	_add_box(Vector3(2.6, 1.6, 0.14), Vector3(0.3, 2.35, -5.42), Color("#38BDF8"), 0.2, 0.0, true, Color("#7DD3FC"), 1.1)
+	_add_box(Vector3(2.85, 0.14, 0.22), Vector3(0.3, 1.5, -5.36), Color("#5C3A21"), 0.8)
+	_add_box(Vector3(2.85, 0.14, 0.22), Vector3(0.3, 3.2, -5.36), Color("#5C3A21"), 0.8)
+	_add_box(Vector3(0.12, 1.7, 0.2), Vector3(0.3, 2.35, -5.36), Color("#5C3A21"), 0.8)
+
+	# Framed Stadium Poster on right wall
+	_add_box(Vector3(0.12, 1.65, 1.2), Vector3(5.82, 2.25, -0.6), Color("#FBBF24"), 0.4, 0.3)
+	_add_box(Vector3(0.14, 1.45, 1.0), Vector3(5.80, 2.25, -0.6), Color("#E11D48"), 0.5)
+
+	# Bookshelf on left wall
+	_add_box(Vector3(0.8, 2.4, 2.2), Vector3(-5.45, 1.2, 1.5), Color("#5C3A21"), 0.85)
+	_add_box(Vector3(0.5, 0.32, 1.8), Vector3(-5.25, 1.9, 1.5), Color("#22C55E"), 0.8)
+	_add_box(Vector3(0.5, 0.32, 1.8), Vector3(-5.25, 1.3, 1.5), Color("#3B82F6"), 0.8)
+	_add_box(Vector3(0.5, 0.32, 1.8), Vector3(-5.25, 0.7, 1.5), Color("#F59E0B"), 0.8)
+
+	# Professor Alder waiting right in the bedroom to greet the player!
+	_add_npc("prof_alder", "Prof. Alder", Vector3(0.8, 0.0, 0.5), Color("#10B981"), Color("#FBBF24"), "Talk to Professor Alder [E]")
+	var prof_marker := _add_torus(1.25, 0.08, Vector3(0.8, 0.06, 0.5), Color("#FBBF24"), 0.25, 0.2, true, Color("#FBBF24"), 1.6)
+	prof_marker.add_to_group("floating_prop")
+
+	# Door Portal leading outside to Oakhaven Village
+	_add_portal(Vector3(0.0, 0.0, 4.9), "oakhaven_village", "from_house", "Oakhaven Village", Color("#10B981"))
+
+
 func _build_oakhaven_village() -> void:
 	zone_display_name = "Oakhaven Village"
 	_arena_radius = 28.0
 	spawn_points = {
 		"default": Vector3(0.0, 0.5, 10.0),
+		"from_house": Vector3(8.5, 0.5, 10.5),
 		"from_wild": Vector3(0.0, 0.5, -16.0),
 	}
 	_setup_sky_and_light(
-		Color("#7DD3FC"), Color("#E0F2FE"), Color("#6EE7B7"),
-		Color("#FFFBEB"), 1.35, -48.0, 32.0, Color("#BAE6FD"), 0.004
+		Color("#3B82F6"), Color("#BAE6FD"), Color("#22C55E"),
+		Color("#FFFBEB"), 1.05, -48.0, 32.0, Color("#93C5FD"), 0.004
 	)
-	_build_ground(Vector2(60, 60), Color("#4ADE80"), 0.92)
+	_build_ground(Vector2(60, 60), Color("#2E8B57"), 0.92)
 	_build_boundary_walls(28.0)
 
 	# Cobblestone plaza
-	_add_box(Vector3(16.0, 0.08, 16.0), Vector3(0.0, 0.04, 2.0), Color("#CBD5E1"), 0.85)
-	_add_box(Vector3(4.5, 0.09, 20.0), Vector3(0.0, 0.045, -11.0), Color("#CBD5E1"), 0.85)
+	_add_box(Vector3(16.0, 0.08, 16.0), Vector3(0.0, 0.04, 2.0), Color("#94A3B8"), 0.85)
+	_add_box(Vector3(4.5, 0.09, 20.0), Vector3(0.0, 0.045, -11.0), Color("#94A3B8"), 0.85)
 
 	# Professor Alder's Lab (North-West)
-	_build_building(Vector3(-11.0, 0.0, 0.0), Vector3(8.5, 4.4, 7.0), Color("#F8FAFC"), Color("#0EA5E9"), "Alder Lab")
-	# Cozy Challenger House (South-East)
+	_build_building(Vector3(-11.0, 0.0, 0.0), Vector3(8.5, 4.4, 7.0), Color("#E2E8F0"), Color("#0EA5E9"), "Alder Lab")
+	# Cozy Challenger House (South-East) + portal back inside
 	_build_building(Vector3(11.5, 0.0, 6.5), Vector3(7.0, 3.8, 6.0), Color("#FEF3C7"), Color("#E11D48"), "Home")
+	_add_portal(Vector3(8.0, 0.0, 8.2), "player_house", "from_village", "Enter Bedroom", Color("#F59E0B"))
 
 	# Ring of trees
 	for pos in [
@@ -428,11 +525,16 @@ func _setup_sky_and_light(
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.72
+	env.ambient_light_energy = 0.34
 	env.fog_enabled = true
 	env.fog_light_color = fog_color
 	env.fog_density = fog_density
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.92
+	env.glow_enabled = true
+	env.glow_intensity = 0.30
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.35
 
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -440,7 +542,7 @@ func _setup_sky_and_light(
 
 	var sun := DirectionalLight3D.new()
 	sun.light_color = sun_color
-	sun.light_energy = sun_energy
+	sun.light_energy = clampf(sun_energy, 0.80, 1.15)
 	sun.shadow_enabled = true
 	sun.rotation_degrees = Vector3(sun_pitch_deg, sun_yaw_deg, 0.0)
 	add_child(sun)

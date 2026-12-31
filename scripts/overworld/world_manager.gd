@@ -12,7 +12,8 @@ signal zone_banner_requested(display_name: String)
 signal wild_battle_requested(species_id: String, level: int, zone_id: String, overrides: Dictionary)
 
 const ZONE_ALIASES: Dictionary = {
-	"thornwick_town": "oakhaven_village",
+	"thornwick_town": "player_house",
+	"player_bedroom": "player_house",
 }
 
 const ZONE_REQUIREMENTS: Dictionary = {

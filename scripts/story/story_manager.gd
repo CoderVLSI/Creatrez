@@ -29,7 +29,8 @@ const BADGE_ITEMS: Array[String] = [
 ]
 
 const ZONE_ALIASES: Dictionary = {
-	"thornwick_town": "oakhaven_village",
+	"thornwick_town": "player_house",
+	"player_bedroom": "player_house",
 }
 
 var current_node_id: String = ""
@@ -56,17 +57,17 @@ func start_new_campaign() -> void:
 	pending_post_battle_node = ""
 	pending_battle_trainer_id = ""
 	is_dialogue_active = false
-	GameState.set_active_zone("oakhaven_village", Vector3(0.0, 0.5, 8.0))
+	GameState.set_active_zone("player_house", Vector3(-2.6, 0.5, -1.6))
 	sync_quest_tracker()
-	EventBus.zone_change_requested.emit("oakhaven_village", "default")
-	# Kick off Act 1 intro after a brief frame so UI listeners are ready.
+	EventBus.zone_change_requested.emit("player_house", "default")
+	# Kick off Act 1 intro right inside the player's bedroom with Professor Alder!
 	call_deferred("play_story_node", "act1_intro")
 
 
 func resume_campaign() -> void:
 	var zone := _normalize_zone(GameState.active_zone)
 	if zone.is_empty():
-		zone = "oakhaven_village"
+		zone = "player_house"
 	GameState.active_zone = zone
 	sync_quest_tracker()
 	EventBus.zone_change_requested.emit(zone, "saved")
@@ -285,7 +286,31 @@ func advance_from_node(node_id: String, choice_index: int = -1) -> void:
 			filtered_triggers.append(t)
 
 	if not (node_id.begins_with("act1_picked_") and GameState.has_flag("has_starter")):
-		execute_triggers(filtered_triggers)
+		if node_id == "act2_unlock_gimmicks":
+			# Stagger gimmick unlocks: only grant Dynamax Band at the Den in Act 2.
+			var den_triggers: Array = []
+			for ft in filtered_triggers:
+				var ft_type := str(ft.get("type", ""))
+				if ft_type == "unlock_gimmick":
+					if str(ft.get("gimmick", "")) == "dynamax":
+						den_triggers.append(ft)
+				elif ft_type == "give_item" and str(ft.get("item_id", "")) in ["mega_ring", "z_ring"]:
+					continue
+				else:
+					den_triggers.append(ft)
+			execute_triggers(den_triggers)
+		elif node_id == "act3_verdant_win":
+			execute_triggers(filtered_triggers)
+			if GameState.unlock_gimmick("mega_ring"):
+				GameState.add_item("mega_ring", 1)
+				EventBus.hud_message.emit("Gym 1 Reward: Mega Ring unlocked!", 3.5)
+		elif node_id == "act3_maelstrom_win":
+			execute_triggers(filtered_triggers)
+			if GameState.unlock_gimmick("z_ring"):
+				GameState.add_item("z_ring", 1)
+				EventBus.hud_message.emit("Gym 3 Reward: Z-Power Ring unlocked!", 3.5)
+		else:
+			execute_triggers(filtered_triggers)
 
 	sync_quest_tracker()
 
@@ -403,9 +428,9 @@ func start_trainer_battle(trainer_id: String, next_story_node: String = "") -> v
 		"is_stadium": is_stadium,
 		"crowd_hype_start": int(trainer.get("crowd_hype_start", 1)),
 		"gimmick": str(trainer.get("gimmick", "")),
-		"allow_mega": GameState.has_gimmick("mega_ring") or str(trainer.get("gimmick", "")) == "mega",
-		"allow_z_move": GameState.has_gimmick("z_ring") or str(trainer.get("gimmick", "")) == "z_move",
-		"allow_dynamax": is_stadium or zone_id == "dynamax_den" or zone_id == "eclipse_sanctum" or GameState.has_gimmick("dynamax_band"),
+		"allow_mega": GameState.has_gimmick("mega_ring"),
+		"allow_z_move": GameState.has_gimmick("z_ring"),
+		"allow_dynamax": GameState.has_gimmick("dynamax_band"),
 	}
 
 	pending_post_battle_node = next_story_node
@@ -443,7 +468,7 @@ func start_wild_battle(species_id: String, level: int, zone_id: String, override
 		"crowd_hype_start": 2 if is_dmax else 0,
 		"allow_mega": GameState.has_gimmick("mega_ring"),
 		"allow_z_move": GameState.has_gimmick("z_ring"),
-		"allow_dynamax": is_dmax or GameState.has_gimmick("dynamax_band"),
+		"allow_dynamax": GameState.has_gimmick("dynamax_band"),
 	}
 
 	pending_post_battle_node = ""

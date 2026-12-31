@@ -18,11 +18,11 @@ const BattleVFX = preload("res://scripts/battle/battle_vfx.gd")
 const DataRegistry = preload("res://scripts/data/data_registry.gd")
 const CreatrezTypes = preload("res://scripts/data/types.gd")
 
-const PLAYER_SPAWN := Vector3(-4.2, 0.0, 2.2)
-const ENEMY_SPAWN := Vector3(4.2, 0.0, -2.2)
+const PLAYER_SPAWN := Vector3(-2.7, 0.0, 1.8)
+const ENEMY_SPAWN := Vector3(2.8, 0.0, -1.6)
 
-const CAM_IDLE_POS := Vector3(-9.2, 5.2, 8.8)
-const CAM_IDLE_TARGET := Vector3(0.4, 1.4, -0.2)
+const CAM_IDLE_POS := Vector3(-5.8, 3.8, 6.2)
+const CAM_IDLE_TARGET := Vector3(0.3, 0.65, -0.1)
 
 @onready var camera: Camera3D = get_node_or_null("Camera3D")
 @onready var arena_root: Node3D = get_node_or_null("ArenaRoot")
@@ -101,7 +101,7 @@ func setup_battle(context: Dictionary) -> void:
 	var p_party := GameState.party.duplicate(true)
 	if p_party.is_empty():
 		# Fallback starter so battle scene can be tested standalone
-		p_party.append(DataRegistry.create_creature_instance("solarmonarch", 40, "", false, "solarmonarchite"))
+		p_party.append(DataRegistry.create_creature_instance("cindercub", 5))
 
 	var e_party: Array = context.get("enemy_party", [])
 	if e_party.is_empty():
@@ -114,7 +114,14 @@ func setup_battle(context: Dictionary) -> void:
 			e_party = [DataRegistry.create_creature_instance(sp_id, lv)]
 
 	_build_arena(str(context.get("arena_model", "res://assets/models/stadium_arena.glb")), str(context.get("kind", "wild")))
-	var start_res := engine.start_battle(context, p_party, e_party, GameState.unlocked_gimmicks)
+
+	# Strictly read gimmick unlocks from GameState so locked gimmicks stay unusable
+	var strict_gimmicks := {
+		"mega_ring": GameState.has_gimmick("mega_ring") or GameState.has_gimmick("mega"),
+		"z_ring": GameState.has_gimmick("z_ring") or GameState.has_gimmick("z_move"),
+		"dynamax_band": GameState.has_gimmick("dynamax_band") or GameState.has_gimmick("dynamax"),
+	}
+	var start_res := engine.start_battle(context, p_party, e_party, strict_gimmicks)
 	_spawn_active_models()
 	_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
 	_play_bgm_for_context(context)
@@ -132,6 +139,7 @@ func _build_arena(model_path: String, kind: String) -> void:
 
 	var loaded := _try_load_glb(model_path)
 	if loaded != null:
+		_tone_down_arena_materials(loaded, kind)
 		arena_root.add_child(loaded)
 		return
 
@@ -209,6 +217,65 @@ func _build_arena(model_path: String, kind: String) -> void:
 		arena_root.add_child(lamp)
 
 
+func _tone_down_arena_materials(root: Node, kind: String) -> void:
+	for child in root.get_children():
+		if child is Light3D:
+			var l := child as Light3D
+			l.light_energy = minf(l.light_energy, 0.85)
+		elif child is MeshInstance3D:
+			var mi := child as MeshInstance3D
+			var mesh_name := mi.name.to_lower()
+			var surface_count := mi.mesh.get_surface_count() if mi.mesh != null else 0
+			for s in range(surface_count):
+				var mat := mi.get_active_material(s)
+				if mat is StandardMaterial3D:
+					var dup := mat.duplicate() as StandardMaterial3D
+					var col := dup.albedo_color
+					# Prevent blinding white turf/walls under GL Compatibility
+					if mesh_name.contains("turf") or mesh_name.contains("field") or mesh_name.contains("grass") or mesh_name.contains("pitch"):
+						dup.albedo_color = Color(0.10, 0.36, 0.22) if kind == "wild" else Color(0.11, 0.34, 0.24)
+						dup.roughness = 0.86
+						dup.metallic = 0.0
+						dup.emission_enabled = false
+					elif mesh_name.contains("wall") or mesh_name.contains("stand") or mesh_name.contains("seat") or mesh_name.contains("rim"):
+						dup.albedo_color = Color(0.10, 0.14, 0.24)
+						dup.roughness = 0.62
+						dup.emission_enabled = false
+					elif dup.emission_enabled:
+						dup.emission_energy_multiplier = minf(dup.emission_energy_multiplier, 1.35)
+						if col.r > 0.85 and col.g > 0.85 and col.b > 0.85:
+							dup.albedo_color = Color(0.12, 0.72, 0.88)
+							dup.emission = Color(0.10, 0.62, 0.82)
+					elif col.get_luminance() > 0.78:
+						dup.albedo_color = col.darkened(0.45)
+					mi.set_surface_override_material(s, dup)
+		_tone_down_arena_materials(child, kind)
+
+
+func _compute_visual_height(node: Node3D) -> float:
+	var min_y: float = INF
+	var max_y: float = -INF
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var aabb := mi.mesh.get_aabb()
+				var corners := [
+					mi.global_transform * aabb.position,
+					mi.global_transform * (aabb.position + aabb.size),
+				]
+				for pt in corners:
+					min_y = minf(min_y, pt.y)
+					max_y = maxf(max_y, pt.y)
+		for ch in cur.get_children():
+			stack.append(ch)
+	if min_y == INF or max_y == -INF:
+		return 1.2
+	return maxf(0.35, max_y - min_y)
+
+
 func _spawn_active_models() -> void:
 	_replace_creature_model("player", engine.get_active("player"))
 	_replace_creature_model("enemy", engine.get_active("enemy"))
@@ -236,19 +303,22 @@ func _replace_creature_model(side: String, creature: Dictionary) -> void:
 	model.look_at(Vector3(target_pos.x, model.global_position.y, target_pos.z), Vector3.UP)
 	model.rotate_y(PI)
 
-	var base_scale := 1.0
+	# Normalize small starters up to heroic stadium size
+	var raw_h := _compute_visual_height(model)
+	var heroic_scale: float = clampf(2.15 / raw_h, 1.35, 2.55)
+	var display_scale := heroic_scale
 	if bool(creature.get("is_dynamax", false)):
-		base_scale = 2.8
+		display_scale = heroic_scale * 2.8
 	elif bool(creature.get("is_mega", false)):
-		base_scale = 1.18
-	model.scale = Vector3.ONE * base_scale
+		display_scale = heroic_scale * 1.18
+	model.scale = Vector3.ONE * display_scale
 
 	if side == "player":
 		_player_model = model
-		_player_base_scale = 1.0
+		_player_base_scale = heroic_scale
 	else:
 		_enemy_model = model
-		_enemy_base_scale = 1.0
+		_enemy_base_scale = heroic_scale
 
 
 func _build_procedural_creature(creature: Dictionary) -> Node3D:
@@ -462,13 +532,14 @@ func _play_event(ev: Dictionary) -> void:
 		"dynamax":
 			var side := str(ev.get("side", "player"))
 			var node := _player_model if side == "player" else _enemy_model
+			var base_s := _player_base_scale if side == "player" else _enemy_base_scale
 			var is_gmax := bool(ev.get("is_gmax", false))
 			var col := Color.from_string(str(ev.get("tint_color", "#EC4899")), Color(0.93, 0.28, 0.6))
 			gimmick_banner.emit("GIGANTAMAX!" if is_gmax else "DYNAMAX!", str(ev.get("display_name", "")), col)
 			_play_sfx("res://assets/audio/dynamax_roar.wav")
 			if node != null:
 				_set_camera_mode("dynamax_tilt", node.global_position + Vector3(0, 2.2, 0), 1.25)
-				vfx.play_dynamax(node, side, is_gmax, col, float(ev.get("scale", 2.8)))
+				vfx.play_dynamax(node, side, is_gmax, col, base_s * float(ev.get("scale", 2.8)))
 			await get_tree().create_timer(1.05).timeout
 			_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
 			_emit_ui_state()
