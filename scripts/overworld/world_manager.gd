@@ -44,6 +44,8 @@ func _ready() -> void:
 		EventBus.battle_requested.connect(_on_battle_started_guard)
 	if not EventBus.battle_ended.is_connected(_on_battle_ended_guard):
 		EventBus.battle_ended.connect(_on_battle_ended_guard)
+	if not EventBus.starter_chosen.is_connected(_on_starter_chosen_world):
+		EventBus.starter_chosen.connect(_on_starter_chosen_world)
 
 
 func _exit_tree() -> void:
@@ -53,7 +55,19 @@ func _exit_tree() -> void:
 		EventBus.battle_requested.disconnect(_on_battle_started_guard)
 	if EventBus.battle_ended.is_connected(_on_battle_ended_guard):
 		EventBus.battle_ended.disconnect(_on_battle_ended_guard)
+	if EventBus.starter_chosen.is_connected(_on_starter_chosen_world):
+		EventBus.starter_chosen.disconnect(_on_starter_chosen_world)
 	current_zone = null
+
+
+func _on_starter_chosen_world(species_id: String) -> void:
+	if current_zone == null or not is_instance_valid(current_zone):
+		return
+	var orb: Node = current_zone.find_child("StarterOrb_" + species_id, true, false)
+	if orb != null and is_instance_valid(orb):
+		if orb is Node3D:
+			(orb as Node3D).visible = false
+		orb.remove_from_group("interactable")
 
 
 func _on_battle_started_guard(_ctx: Dictionary) -> void:

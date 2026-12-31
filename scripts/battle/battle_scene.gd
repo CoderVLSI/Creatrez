@@ -137,7 +137,7 @@ func setup_battle(context: Dictionary) -> void:
 			e_party = DataRegistry.build_trainer_party(t_id)
 		else:
 			var sp_id := str(context.get("wild_species_id", "gustwing"))
-			var lv := int(context.get("wild_level", 12))
+			var lv := int(context.get("wild_level", 5))
 			e_party = [DataRegistry.create_creature_instance(sp_id, lv)]
 
 	_build_arena(str(context.get("arena_model", "res://assets/models/stadium_arena.glb")), str(context.get("kind", "wild")))
@@ -148,6 +148,8 @@ func setup_battle(context: Dictionary) -> void:
 		"z_ring": GameState.has_gimmick("z_ring") or GameState.has_gimmick("z_move"),
 		"dynamax_band": GameState.has_gimmick("dynamax_band") or GameState.has_gimmick("dynamax"),
 	}
+	# BattleScene emits log_message once per timed event; avoid double-printing via EventBus.
+	engine.emit_message_to_bus = false
 	var start_res := engine.start_battle(context, p_party, e_party, strict_gimmicks)
 	_spawn_active_models()
 	_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)

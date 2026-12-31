@@ -30,8 +30,8 @@ const TRAINERS: Dictionary = {
 		"intro_line": "No holding back! Our very first battle as Crownhold Challengers starts right now!",
 		"defeat_line": "Whoa, you're already reading my moves! Just wait till we hit the Stadiums!",
 		"party": [
-			{"species_id": "gustwing", "level": 6, "moves": ["tackle", "gust_slash"]},
-			{"species_id": "voltpip", "level": 7, "moves": ["tackle", "spark_nip"]}
+			{"species_id": "gustwing", "level": 4, "moves": ["tackle", "gust_slash"]},
+			{"species_id": "voltpip", "level": 5, "moves": ["tackle", "spark_nip"]}
 		]
 	},
 	"rival_leo_2": {

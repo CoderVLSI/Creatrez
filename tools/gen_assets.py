@@ -832,6 +832,83 @@ CREATURES: Dict[str, Tuple[callable, float]] = {
     "dreadknight": (lambda: _arch_biped("dreadknight", "#334155", "#7C2D12", "#F43F5E", 1.12, sword=True), 0.96),
 }
 
+def build_prof_alder() -> str:
+    # ~1.85m tall, Y-up in GLB, grounded at Y=0, facing +Z (-Y in Bob).
+    skin = "#F1C29B"
+    coat = "#F8FAFC"
+    navy = "#1E3A5F"
+    tie = "#DC2626"
+    slate = "#334155"
+    shoes = "#5C3A21"
+    hair = "#CBD5E1"
+    gold = "#D4AF37"
+    cyan = "#38BDF8"
+    return _creature_header("prof_alder") + f"""
+# Brown leather shoes & dark slate trousers
+shoe_base = box(0.13, 0.24, 0.065, z0=0.0) | move(0.11, -0.04, 0) | mirror(x) | {_m("shoes", shoes, roughness=0.45)}
+trousers = cyl(0.088, 0.72, segs=12, z0=0.055) | move(0.11, 0, 0) | mirror(x) | {_m("pants", slate, roughness=0.68)}
+pelvis = box(0.38, 0.24, 0.16, z0=0.72) | {_m("pelvis", slate, roughness=0.68)}
+# Flowing white lab coat over navy sweater vest & crimson tie
+vest = box(0.35, 0.23, 0.56, z0=0.84) | {_m("vest", navy, roughness=0.62)}
+shirt_v = box(0.13, 0.242, 0.22, z0=1.18) | {_m("shirt_v", coat, roughness=0.55)}
+tie_part = box(0.055, 0.252, 0.34, z0=1.02) | {_m("tie", tie, roughness=0.45)}
+coat_back = box(0.46, 0.18, 0.92, z0=0.50) | move(0, 0.06, 0) | {_m("coat_b", coat, roughness=0.52)}
+coat_side = box(0.15, 0.26, 0.90, z0=0.50) | move(0.165, -0.01, 0) | mirror(x) | {_m("coat_s", coat, roughness=0.52)}
+coat_collar = pipe(0.145, 0.095, 0.09, segs=14, z0=1.36) | {_m("coat_c", coat, roughness=0.5)}
+# Sleeves, hands & cyan-glowing research tablet in left hand (+X)
+shoulders = sphere(0.105) | move(0.28, 0, 1.32) | mirror(x) | {_m("shldr", coat, roughness=0.52)}
+arm_r = tube([(-0.28, 0, 1.32), (-0.34, -0.02, 1.06), (-0.33, -0.06, 0.86)], r=[0.082, 0.070, 0.058], segs=10) | {_m("arm_r", coat, roughness=0.52)}
+hand_r = sphere(0.054) | move(-0.33, -0.07, 0.82) | {_m("hand_r", skin, roughness=0.62)}
+arm_l = tube([(0.28, 0, 1.32), (0.33, -0.10, 1.08), (0.28, -0.26, 0.98)], r=[0.082, 0.070, 0.058], segs=10) | {_m("arm_l", coat, roughness=0.52)}
+hand_l = sphere(0.054) | move(0.27, -0.29, 0.98) | {_m("hand_l", skin, roughness=0.62)}
+tablet_frame = box(0.24, 0.028, 0.30) | rot(-28, -12, 14) | move(0.28, -0.34, 1.06) | {_m("tab_f", slate, metallic=0.72, roughness=0.28)}
+tablet_screen = box(0.20, 0.032, 0.25) | rot(-28, -12, 14) | move(0.28, -0.345, 1.06) | {_m("tab_s", cyan, roughness=0.12, emissive=cyan, emission=1.6)}
+# Sculpted head, ears, silver-grey swept hair, beard & round gold-rimmed glasses
+neck = cyl(0.068, 0.11, segs=10, z0=1.38) | {_m("neck", skin, roughness=0.62)}
+head = sphere(0.18) | scale(0.95, 0.96, 1.06) | move(0, -0.01, 1.61) | {_m("head", skin, roughness=0.58)}
+ears = sphere(0.042) | scale(0.55, 0.8, 1.0) | move(0.175, 0.01, 1.60) | mirror(x) | {_m("ears", skin, roughness=0.62)}
+hair_top = sphere(0.19) | scale(1.06, 1.08, 0.78) | move(0, 0.03, 1.72) | {_m("hair", hair, roughness=0.68)}
+hair_back = box(0.32, 0.16, 0.20) | move(0, 0.12, 1.64) | {_m("hair_b", hair, roughness=0.68)}
+hair_sweep = cone(0.09, 0.02, 0.24, segs=8) | rot(-48, 0, 0) | move(0, 0.05, 1.82) | {_m("hair_sw", hair, roughness=0.68)}
+beard = sphere(0.125) | scale(1.12, 0.72, 0.78) | move(0, -0.08, 1.48) | {_m("beard", hair, roughness=0.72)}
+mustache = box(0.16, 0.055, 0.036) | move(0, -0.172, 1.545) | {_m("stache", hair, roughness=0.72)}
+glasses_l = torus(0.050, 0.008, segs=16) | rot(90, 0, 0) | move(0.068, -0.188, 1.622) | mirror(x) | {_m("glass", gold, metallic=0.9, roughness=0.18)}
+glasses_bridge = box(0.042, 0.012, 0.012) | move(0, -0.19, 1.625) | {_m("g_br", gold, metallic=0.9, roughness=0.18)}
+""" + _eyes(0.068, -0.168, 1.622, r=0.030, iris="#1E293B")
+
+
+def build_mom() -> str:
+    # ~1.68m tall, Y-up in GLB, grounded at Y=0, facing +Z (-Y in Bob).
+    skin = "#F6C89F"
+    coral = "#E16B6B"
+    cream = "#FEF3C7"
+    teal = "#0F766E"
+    shoes = "#6D4C3D"
+    hair = "#6B3E26"
+    return _creature_header("mom") + f"""
+# Soft brown flats & legs
+flats = box(0.115, 0.21, 0.058, z0=0.0) | move(0.095, -0.03, 0) | mirror(x) | {_m("flats", shoes, roughness=0.58)}
+legs = tube([(0.095, 0, 0.055), (0.095, 0, 0.50)], r=[0.046, 0.060], segs=10) | mirror(x) | {_m("legs", skin, roughness=0.62)}
+# Teal skirt / apron & cream blouse under warm coral-rose cardigan
+skirt = cone(0.30, 0.19, 0.48, segs=16, z0=0.44) | scale(1.06, 0.90, 1.0) | {_m("skirt", teal, roughness=0.65)}
+apron = box(0.24, 0.04, 0.36, z0=0.50) | move(0, -0.22, 0) | {_m("apron", cream, roughness=0.68)}
+blouse = box(0.30, 0.20, 0.42, z0=0.88) | {_m("blouse", cream, roughness=0.6)}
+cardigan_back = box(0.36, 0.16, 0.44, z0=0.87) | move(0, 0.04, 0) | {_m("card_b", coral, roughness=0.62)}
+cardigan_side = box(0.11, 0.22, 0.44, z0=0.87) | move(0.14, -0.01, 0) | mirror(x) | {_m("card_s", coral, roughness=0.62)}
+# Welcoming open-arm pose
+shoulders = sphere(0.088) | move(0.23, 0, 1.24) | mirror(x) | {_m("shldr", coral, roughness=0.6)}
+arms = tube([(0.23, 0, 1.24), (0.35, -0.08, 1.04), (0.42, -0.20, 0.90)], r=[0.068, 0.054, 0.044], segs=10) | mirror(x) | {_m("arms", coral, roughness=0.6)}
+hands = sphere(0.048) | move(0.43, -0.22, 0.88) | mirror(x) | {_m("hands", skin, roughness=0.62)}
+# Head, warm chestnut shoulder-length hair w/ bangs & side curls
+neck = cyl(0.058, 0.09, segs=10, z0=1.28) | {_m("neck", skin, roughness=0.62)}
+head = sphere(0.165) | scale(0.95, 0.94, 1.02) | move(0, -0.01, 1.48) | {_m("head", skin, roughness=0.58)}
+hair_crown = sphere(0.178) | scale(1.06, 1.04, 0.92) | move(0, 0.03, 1.54) | {_m("hair_c", hair, roughness=0.64)}
+hair_back = box(0.32, 0.14, 0.34, z0=1.22) | move(0, 0.10, 0) | {_m("hair_b", hair, roughness=0.66)}
+hair_sides = tube([(0.16, 0.01, 1.52), (0.19, -0.01, 1.36), (0.17, -0.03, 1.24)], r=[0.058, 0.056, 0.048], segs=10) | mirror(x) | {_m("hair_s", hair, roughness=0.64)}
+bangs = sphere(0.145) | scale(1.08, 0.45, 0.32) | move(0, -0.105, 1.59) | {_m("bangs", hair, roughness=0.64)}
+""" + _eyes(0.065, -0.152, 1.485, r=0.032, iris="#451A03")
+
+
 PROPS: Dict[str, callable] = {
     "stadium_arena": build_stadium_arena,
     "gym_arch": build_gym_arch,
@@ -843,6 +920,8 @@ PROPS: Dict[str, callable] = {
     "capture_orb": build_capture_orb,
     "crown_monument": build_crown_monument,
     "player_trainer": build_player_trainer,
+    "prof_alder": build_prof_alder,
+    "mom": build_mom,
 }
 
 

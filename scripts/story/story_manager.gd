@@ -75,8 +75,7 @@ func start_new_campaign() -> void:
 	GameState.set_active_zone("player_house", Vector3(-2.6, 0.5, -1.6))
 	sync_quest_tracker()
 	EventBus.zone_change_requested.emit("player_house", "default")
-	# Kick off Act 1 intro right inside the player's bedroom with Professor Alder!
-	call_deferred("play_story_node", "act1_intro")
+	EventBus.hud_message.emit("Talk to Mom [E] or head outside to meet Prof. Alder!", 4.5)
 
 
 func resume_campaign() -> void:
@@ -640,6 +639,13 @@ func _on_starter_chosen(_species_id: String) -> void:
 func _on_choice_selected(choice_id: String, choice_index: int) -> void:
 	_last_choice_index = choice_index
 	var target_node := current_node_id if not current_node_id.is_empty() else _last_dialogue_node_id
+	if target_node.begins_with("confirm_orb_"):
+		_choice_handled_for_node = target_node
+		is_dialogue_active = false
+		if choice_index == 0:
+			var sp_id := target_node.trim_prefix("confirm_orb_")
+			call_deferred("choose_starter", sp_id)
+		return
 	if choice_id == target_node or not target_node.is_empty():
 		_choice_handled_for_node = target_node
 		call_deferred("advance_from_node", target_node, choice_index)

@@ -82,86 +82,101 @@ func _build_player_house() -> void:
 	}
 	_setup_sky_and_light(
 		Color("#3B82F6"), Color("#93C5FD"), Color("#1E293B"),
-		Color("#FFF1D6"), 0.85, -52.0, 28.0, Color("#1E1B18"), 0.002
+		Color("#FFEBD2"), 0.65, -52.0, 28.0, Color("#241F1B"), 0.001, 0.28
 	)
-	_build_ground(Vector2(13.0, 12.0), Color("#7C5333"), 0.82)
+	_build_ground(Vector2(13.0, 12.0), Color("#6F472B"), 0.84)
 	_build_boundary_walls(6.0)
 
-	# Cozy room walls (back, left, right, front doorway wall)
-	_add_box(Vector3(12.4, 4.4, 0.35), Vector3(0.0, 2.2, -5.6), Color("#F5EFE6"), 0.9)
-	_add_box(Vector3(0.35, 4.4, 11.4), Vector3(-6.0, 2.2, 0.0), Color("#EFE6D8"), 0.9)
-	_add_box(Vector3(0.35, 4.4, 11.4), Vector3(6.0, 2.2, 0.0), Color("#EFE6D8"), 0.9)
-	_add_box(Vector3(4.5, 4.4, 0.35), Vector3(-3.8, 2.2, 5.6), Color("#E7DCCA"), 0.9)
-	_add_box(Vector3(4.5, 4.4, 0.35), Vector3(3.8, 2.2, 5.6), Color("#E7DCCA"), 0.9)
-	_add_box(Vector3(3.4, 1.5, 0.35), Vector3(0.0, 3.65, 5.6), Color("#E7DCCA"), 0.9)
+	# Cozy sage-cream wallpaper walls (never blown-out white)
+	_add_box(Vector3(12.4, 4.8, 0.35), Vector3(0.0, 2.4, -5.6), Color("#CFC9B8"), 0.94)
+	_add_box(Vector3(0.35, 4.8, 11.6), Vector3(-6.0, 2.4, 0.0), Color("#C2C7BA"), 0.94)
+	_add_box(Vector3(0.35, 4.8, 11.6), Vector3(6.0, 2.4, 0.0), Color("#C2C7BA"), 0.94)
+	_add_box(Vector3(4.5, 4.8, 0.35), Vector3(-3.8, 2.4, 5.6), Color("#C6BFAD"), 0.94)
+	_add_box(Vector3(4.5, 4.8, 0.35), Vector3(3.8, 2.4, 5.6), Color("#C6BFAD"), 0.94)
+	_add_box(Vector3(3.4, 1.9, 0.35), Vector3(0.0, 3.85, 5.6), Color("#C6BFAD"), 0.94)
+
+	# Ceiling cap & warm wood crown molding so there is NO black band above the walls
+	_add_box(Vector3(12.8, 0.35, 11.8), Vector3(0.0, 4.85, 0.0), Color("#D8CFC0"), 0.95)
+	_add_box(Vector3(12.2, 0.22, 0.42), Vector3(0.0, 4.58, -5.5), Color("#5C3A21"), 0.86)
+	_add_box(Vector3(0.42, 0.22, 11.2), Vector3(-5.9, 4.58, 0.0), Color("#5C3A21"), 0.86)
+	_add_box(Vector3(0.42, 0.22, 11.2), Vector3(5.9, 4.58, 0.0), Color("#5C3A21"), 0.86)
 
 	# Baseboards & wainscoting trim
-	_add_box(Vector3(12.2, 0.28, 0.42), Vector3(0.0, 0.14, -5.52), Color("#5C3A21"), 0.85)
-	_add_box(Vector3(0.42, 0.28, 11.2), Vector3(-5.92, 0.14, 0.0), Color("#5C3A21"), 0.85)
-	_add_box(Vector3(0.42, 0.28, 11.2), Vector3(5.92, 0.14, 0.0), Color("#5C3A21"), 0.85)
+	_add_box(Vector3(12.2, 0.32, 0.42), Vector3(0.0, 0.16, -5.52), Color("#5C3A21"), 0.85)
+	_add_box(Vector3(0.42, 0.32, 11.2), Vector3(-5.92, 0.16, 0.0), Color("#5C3A21"), 0.85)
+	_add_box(Vector3(0.42, 0.32, 11.2), Vector3(5.92, 0.16, 0.0), Color("#5C3A21"), 0.85)
 
 	# Woven centerpiece rug
-	_add_box(Vector3(5.8, 0.04, 4.4), Vector3(0.0, 0.02, 0.4), Color("#B91C1C"), 0.95)
-	_add_box(Vector3(5.0, 0.045, 3.6), Vector3(0.0, 0.024, 0.4), Color("#FDE68A"), 0.95)
-	_add_box(Vector3(4.4, 0.05, 3.0), Vector3(0.0, 0.028, 0.4), Color("#1E3A8A"), 0.95)
+	_add_box(Vector3(5.8, 0.04, 4.4), Vector3(0.0, 0.02, 0.4), Color("#991B1B"), 0.95)
+	_add_box(Vector3(5.0, 0.045, 3.6), Vector3(0.0, 0.024, 0.4), Color("#D9A84E"), 0.95)
+	_add_box(Vector3(4.4, 0.05, 3.0), Vector3(0.0, 0.028, 0.4), Color("#1E3A5F"), 0.95)
 
-	# 3D Bed (north-west corner, player spawns right next to it)
+	# 3D Bed (interactive rest/heal spot, player spawns right next to it)
+	var bed_node := Node3D.new()
+	bed_node.name = "Bed"
+	bed_node.position = Vector3(-4.2, 0.0, -3.2)
+	bed_node.add_to_group("interactable")
+	bed_node.set_meta("interactable_type", "heal")
+	bed_node.set_meta("interactable_id", "home_bed")
+	bed_node.set_meta("prompt_text", "Rest in Bed (Heal) [E]")
+	bed_node.set_meta("interact_radius", 3.1)
+	add_child(bed_node)
 	_add_box(Vector3(2.5, 0.36, 3.4), Vector3(-4.2, 0.18, -3.2), Color("#5C3A21"), 0.78) # frame
 	_add_box(Vector3(2.6, 1.45, 0.24), Vector3(-4.2, 0.72, -4.85), Color("#4A2E19"), 0.75) # headboard
-	_add_box(Vector3(2.3, 0.34, 3.2), Vector3(-4.2, 0.48, -3.2), Color("#F8FAFC"), 0.92) # mattress
-	_add_box(Vector3(1.5, 0.22, 0.72), Vector3(-4.2, 0.72, -4.2), Color("#FFFFFF"), 0.9) # pillow
-	_add_box(Vector3(2.34, 0.2, 2.2), Vector3(-4.2, 0.68, -2.58), Color("#0EA5E9"), 0.88) # blanket
-	_add_box(Vector3(2.36, 0.21, 0.4), Vector3(-4.2, 0.69, -3.55), Color("#E0F2FE"), 0.88) # blanket fold
+	_add_box(Vector3(2.3, 0.34, 3.2), Vector3(-4.2, 0.48, -3.2), Color("#E8E4DC"), 0.92) # mattress
+	_add_box(Vector3(1.5, 0.22, 0.72), Vector3(-4.2, 0.72, -4.2), Color("#F1ECE4"), 0.9) # pillow
+	_add_box(Vector3(2.34, 0.2, 2.2), Vector3(-4.2, 0.68, -2.58), Color("#0284C7"), 0.88) # blanket
+	_add_box(Vector3(2.36, 0.21, 0.4), Vector3(-4.2, 0.69, -3.55), Color("#BAE6FD"), 0.88) # blanket fold
 
 	# Nightstand + glowing bedside lamp
 	_add_box(Vector3(0.9, 0.72, 0.85), Vector3(-2.3, 0.36, -4.4), Color("#6B4423"), 0.78)
 	_add_cylinder(0.18, 0.22, 0.42, Vector3(-2.3, 0.94, -4.4), Color("#334155"), 0.4, 0.3)
-	_add_cylinder(0.22, 0.34, 0.38, Vector3(-2.3, 1.28, -4.4), Color("#FEF3C7"), 0.35, 0.0, true, Color("#FDE68A"), 1.6)
+	_add_cylinder(0.22, 0.34, 0.38, Vector3(-2.3, 1.28, -4.4), Color("#F3DFA2"), 0.45, 0.0, true, Color("#F5C451"), 1.05)
 	var bedside_light := OmniLight3D.new()
-	bedside_light.light_color = Color("#FDE68A")
-	bedside_light.light_energy = 1.65
-	bedside_light.omni_range = 7.0
+	bedside_light.light_color = Color("#FFDFA0")
+	bedside_light.light_energy = 1.05
+	bedside_light.omni_range = 6.5
 	bedside_light.shadow_enabled = false
 	bedside_light.position = Vector3(-2.3, 1.75, -4.2)
 	add_child(bedside_light)
 
 	# Warm ceiling fill light
 	var ceiling_light := OmniLight3D.new()
-	ceiling_light.light_color = Color("#FFF7ED")
-	ceiling_light.light_energy = 1.4
+	ceiling_light.light_color = Color("#FFF0D4")
+	ceiling_light.light_energy = 0.95
 	ceiling_light.omni_range = 14.0
 	ceiling_light.shadow_enabled = false
-	ceiling_light.position = Vector3(0.0, 3.8, 0.0)
+	ceiling_light.position = Vector3(0.0, 3.9, 0.0)
 	add_child(ceiling_light)
 
 	# Study desk & PC monitor (north-east corner)
-	_add_box(Vector3(2.8, 0.14, 1.3), Vector3(3.4, 0.92, -4.6), Color("#78350F"), 0.75)
+	_add_box(Vector3(2.8, 0.14, 1.3), Vector3(3.4, 0.92, -4.6), Color("#6B4423"), 0.75)
 	_add_box(Vector3(0.16, 0.9, 1.15), Vector3(2.15, 0.45, -4.6), Color("#5C3A21"), 0.8)
 	_add_box(Vector3(0.16, 0.9, 1.15), Vector3(4.65, 0.45, -4.6), Color("#5C3A21"), 0.8)
 	_add_box(Vector3(1.1, 0.72, 0.1), Vector3(3.4, 1.48, -4.85), Color("#0F172A"), 0.3, 0.2)
-	_add_box(Vector3(0.98, 0.6, 0.06), Vector3(3.4, 1.48, -4.78), Color("#06B6D4"), 0.2, 0.0, true, Color("#06B6D4"), 1.3)
+	_add_box(Vector3(0.98, 0.6, 0.06), Vector3(3.4, 1.48, -4.78), Color("#06B6D4"), 0.2, 0.0, true, Color("#06B6D4"), 1.0)
 	_add_box(Vector3(0.18, 0.24, 0.18), Vector3(3.4, 1.06, -4.85), Color("#334155"), 0.4, 0.4)
 
 	# Sunlit window on back wall
-	_add_box(Vector3(2.6, 1.6, 0.14), Vector3(0.3, 2.35, -5.42), Color("#38BDF8"), 0.2, 0.0, true, Color("#7DD3FC"), 1.1)
+	_add_box(Vector3(2.6, 1.6, 0.14), Vector3(0.3, 2.35, -5.42), Color("#38BDF8"), 0.25, 0.0, true, Color("#7DD3FC"), 0.85)
 	_add_box(Vector3(2.85, 0.14, 0.22), Vector3(0.3, 1.5, -5.36), Color("#5C3A21"), 0.8)
 	_add_box(Vector3(2.85, 0.14, 0.22), Vector3(0.3, 3.2, -5.36), Color("#5C3A21"), 0.8)
 	_add_box(Vector3(0.12, 1.7, 0.2), Vector3(0.3, 2.35, -5.36), Color("#5C3A21"), 0.8)
 
 	# Framed Stadium Poster on right wall
-	_add_box(Vector3(0.12, 1.65, 1.2), Vector3(5.82, 2.25, -0.6), Color("#FBBF24"), 0.4, 0.3)
-	_add_box(Vector3(0.14, 1.45, 1.0), Vector3(5.80, 2.25, -0.6), Color("#E11D48"), 0.5)
+	_add_box(Vector3(0.12, 1.65, 1.2), Vector3(5.82, 2.25, -0.6), Color("#D9A84E"), 0.4, 0.3)
+	_add_box(Vector3(0.14, 1.45, 1.0), Vector3(5.80, 2.25, -0.6), Color("#BE123C"), 0.5)
 
 	# Bookshelf on left wall
 	_add_box(Vector3(0.8, 2.4, 2.2), Vector3(-5.45, 1.2, 1.5), Color("#5C3A21"), 0.85)
-	_add_box(Vector3(0.5, 0.32, 1.8), Vector3(-5.25, 1.9, 1.5), Color("#22C55E"), 0.8)
-	_add_box(Vector3(0.5, 0.32, 1.8), Vector3(-5.25, 1.3, 1.5), Color("#3B82F6"), 0.8)
-	_add_box(Vector3(0.5, 0.32, 1.8), Vector3(-5.25, 0.7, 1.5), Color("#F59E0B"), 0.8)
+	_add_box(Vector3(0.5, 0.32, 1.8), Vector3(-5.25, 1.9, 1.5), Color("#15803D"), 0.8)
+	_add_box(Vector3(0.5, 0.32, 1.8), Vector3(-5.25, 1.3, 1.5), Color("#1D4ED8"), 0.8)
+	_add_box(Vector3(0.5, 0.32, 1.8), Vector3(-5.25, 0.7, 1.5), Color("#B45309"), 0.8)
 
-	# Professor Alder waiting right in the bedroom to greet the player!
-	_add_npc("prof_alder", "Prof. Alder", Vector3(0.8, 0.0, 0.5), Color("#10B981"), Color("#FBBF24"), "Talk to Professor Alder [E]")
-	var prof_marker := _add_torus(1.25, 0.08, Vector3(0.8, 0.06, 0.5), Color("#FBBF24"), 0.25, 0.2, true, Color("#FBBF24"), 1.6)
-	floating_props.append(prof_marker)
+	# Mom greets the player inside the house!
+	_add_npc("mom", "Mom", Vector3(0.8, 0.0, 0.5), Color("#E11D48"), Color("#14B8A6"), "Talk to Mom [E]")
+	var mom_marker := _add_torus(1.15, 0.06, Vector3(0.8, 0.06, 0.5), Color("#F472B6"), 0.25, 0.1, true, Color("#F472B6"), 1.1)
+	floating_props.append(mom_marker)
 
 	# Door Portal leading outside to Oakhaven Village
 	_add_portal(Vector3(0.0, 0.0, 4.9), "oakhaven_village", "from_house", "Oakhaven Village", Color("#10B981"))
@@ -519,7 +534,8 @@ func _setup_sky_and_light(
 	sun_pitch_deg: float,
 	sun_yaw_deg: float,
 	fog_color: Color,
-	fog_density: float
+	fog_density: float,
+	ambient_override: float = 0.34
 ) -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
@@ -532,7 +548,7 @@ func _setup_sky_and_light(
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.34
+	env.ambient_light_energy = ambient_override
 	env.fog_enabled = true
 	env.fog_light_color = fog_color
 	env.fog_density = fog_density
@@ -549,7 +565,7 @@ func _setup_sky_and_light(
 
 	var sun := DirectionalLight3D.new()
 	sun.light_color = sun_color
-	sun.light_energy = clampf(sun_energy, 0.80, 1.15)
+	sun.light_energy = clampf(sun_energy, 0.55, 1.15)
 	sun.shadow_enabled = true
 	sun.rotation_degrees = Vector3(sun_pitch_deg, sun_yaw_deg, 0.0)
 	add_child(sun)
@@ -684,53 +700,126 @@ func _add_npc(npc_id: String, npc_name: String, pos: Vector3, body_color: Color,
 	npc.set_meta("prompt_text", prompt)
 	npc.set_meta("interact_radius", 3.1)
 
-	var torso := _make_mesh(CapsuleMesh.new(), _make_mat(body_color, 0.5), Vector3(0.0, 1.05, 0.0))
-	(torso.mesh as CapsuleMesh).radius = 0.34
-	(torso.mesh as CapsuleMesh).height = 1.0
-	npc.add_child(torso)
-	var head := _make_mesh(SphereMesh.new(), _make_mat(Color("#F6CBA8"), 0.7), Vector3(0.0, 1.72, 0.0))
-	(head.mesh as SphereMesh).radius = 0.26
-	(head.mesh as SphereMesh).height = 0.52
-	npc.add_child(head)
-	var crown := _make_mesh(CylinderMesh.new(), _make_mat(accent_color, 0.35, 0.3), Vector3(0.0, 1.92, 0.0))
-	(crown.mesh as CylinderMesh).top_radius = 0.28
-	(crown.mesh as CylinderMesh).bottom_radius = 0.28
-	(crown.mesh as CylinderMesh).height = 0.14
-	npc.add_child(crown)
+	var glb_path := "res://assets/models/%s.glb" % npc_id
+	if not _try_spawn_glb_child(npc, glb_path, Vector3.ZERO, 1.0):
+		# Multi-part stylized human fallback (shoes, legs, torso/coat, arms, head, hair/eyes)
+		var pants_mat := _make_mat(Color("#1E293B"), 0.7)
+		var shoe_mat := _make_mat(Color("#5C3A21"), 0.65)
+		var skin_mat := _make_mat(Color("#EBC09A"), 0.72)
+		var hair_mat := _make_mat(Color("#CBD5E1") if npc_id == "prof_alder" else Color("#5C3A21"), 0.68)
+
+		for side in [-1.0, 1.0]:
+			var shoe := _make_mesh(BoxMesh.new(), shoe_mat, Vector3(side * 0.14, 0.08, 0.05))
+			(shoe.mesh as BoxMesh).size = Vector3(0.16, 0.12, 0.26)
+			npc.add_child(shoe)
+			var leg := _make_mesh(CapsuleMesh.new(), pants_mat, Vector3(side * 0.14, 0.42, 0.0))
+			(leg.mesh as CapsuleMesh).radius = 0.095
+			(leg.mesh as CapsuleMesh).height = 0.62
+			npc.add_child(leg)
+			var arm := _make_mesh(CapsuleMesh.new(), _make_mat(body_color, 0.58), Vector3(side * 0.34, 1.06, 0.0))
+			(arm.mesh as CapsuleMesh).radius = 0.075
+			(arm.mesh as CapsuleMesh).height = 0.5
+			npc.add_child(arm)
+			var hand := _make_mesh(SphereMesh.new(), skin_mat, Vector3(side * 0.34, 0.79, 0.02))
+			(hand.mesh as SphereMesh).radius = 0.068
+			(hand.mesh as SphereMesh).height = 0.136
+			npc.add_child(hand)
+
+		var torso := _make_mesh(CapsuleMesh.new(), _make_mat(body_color, 0.55), Vector3(0.0, 1.04, 0.0))
+		(torso.mesh as CapsuleMesh).radius = 0.26
+		(torso.mesh as CapsuleMesh).height = 0.74
+		npc.add_child(torso)
+		var collar := _make_mesh(CylinderMesh.new(), _make_mat(accent_color, 0.4, 0.15), Vector3(0.0, 1.35, 0.0))
+		(collar.mesh as CylinderMesh).top_radius = 0.21
+		(collar.mesh as CylinderMesh).bottom_radius = 0.24
+		(collar.mesh as CylinderMesh).height = 0.1
+		npc.add_child(collar)
+
+		var head := _make_mesh(SphereMesh.new(), skin_mat, Vector3(0.0, 1.62, 0.0))
+		(head.mesh as SphereMesh).radius = 0.22
+		(head.mesh as SphereMesh).height = 0.44
+		npc.add_child(head)
+		var hair := _make_mesh(SphereMesh.new(), hair_mat, Vector3(0.0, 1.71, -0.02))
+		(hair.mesh as SphereMesh).radius = 0.23
+		(hair.mesh as SphereMesh).height = 0.34
+		npc.add_child(hair)
+		var eye_mat := _make_mat(Color("#0F172A"), 0.2)
+		for side in [-1.0, 1.0]:
+			var eye := _make_mesh(SphereMesh.new(), eye_mat, Vector3(side * 0.075, 1.63, 0.195))
+			(eye.mesh as SphereMesh).radius = 0.026
+			(eye.mesh as SphereMesh).height = 0.052
+			npc.add_child(eye)
 
 	# Ground indicator ring
-	var ring := _add_torus(0.95, 0.06, Vector3(0.0, 0.08, 0.0), body_color, 0.25, 0.0, true, body_color, 1.8)
+	var ring := _add_torus(0.95, 0.05, Vector3(0.0, 0.06, 0.0), body_color, 0.25, 0.0, true, body_color, 1.2)
 	remove_child(ring)
 	npc.add_child(ring)
 
-	var lbl := _make_label3d(npc_name, Vector3(0.0, 2.45, 0.0), Color.WHITE, 36)
+	var lbl := _make_label3d(npc_name, Vector3(0.0, 2.38, 0.0), Color.WHITE, 36)
 	npc.add_child(lbl)
 	add_child(npc)
 
 
 func _add_starter_pedestal(pos: Vector3) -> void:
-	var ped := Node3D.new()
-	ped.name = "StarterPedestal"
-	ped.position = pos
-	ped.add_to_group("interactable")
-	ped.set_meta("interactable_type", "npc")
-	ped.set_meta("interactable_id", "starter_pedestal")
-	ped.set_meta("prompt_text", "Choose First Partner [E]")
-	ped.set_meta("interact_radius", 3.0)
+	var table_root := Node3D.new()
+	table_root.name = "StarterLabTable"
+	table_root.position = pos
+	add_child(table_root)
 
-	var table := _make_mesh(BoxMesh.new(), _make_mat(Color("#F8FAFC"), 0.45), Vector3(0.0, 0.55, 0.0))
-	(table.mesh as BoxMesh).size = Vector3(2.8, 1.1, 1.1)
-	ped.add_child(table)
+	# Polished lab table base & dark slate top
+	var leg_mat := _make_mat(Color("#5C3A21"), 0.8)
+	var base := _make_mesh(BoxMesh.new(), _make_mat(Color("#334155"), 0.55, 0.25), Vector3(0.0, 0.45, 0.0))
+	(base.mesh as BoxMesh).size = Vector3(3.3, 0.9, 1.2)
+	table_root.add_child(base)
+	var tabletop := _make_mesh(BoxMesh.new(), _make_mat(Color("#1E293B"), 0.42, 0.3), Vector3(0.0, 0.95, 0.0))
+	(tabletop.mesh as BoxMesh).size = Vector3(3.6, 0.12, 1.45)
+	table_root.add_child(tabletop)
+	var trim := _make_mesh(BoxMesh.new(), leg_mat, Vector3(0.0, 0.05, 0.0))
+	(trim.mesh as BoxMesh).size = Vector3(3.5, 0.1, 1.35)
+	table_root.add_child(trim)
 
-	var orb_colors := [Color("#22C55E"), Color("#F97316"), Color("#0EA5E9")]
-	for i in range(3):
-		var orb := _make_mesh(SphereMesh.new(), _make_mat(orb_colors[i], 0.2, 0.2, true, orb_colors[i], 1.6), Vector3(-0.85 + i * 0.85, 1.32, 0.0))
-		(orb.mesh as SphereMesh).radius = 0.22
-		(orb.mesh as SphereMesh).height = 0.44
-		ped.add_child(orb)
+	# 3 Physical 3D Starter Capture Orbs on glowing type-colored pedestals
+	var starters := [
+		{"id": "sproutling", "label": "Sproutling (Grass)", "x": -1.1, "color": Color("#22C55E")},
+		{"id": "cindercub", "label": "Cindercub (Fire)", "x": 0.0, "color": Color("#EF4444")},
+		{"id": "droplett", "label": "Droplett (Water)", "x": 1.1, "color": Color("#0EA5E9")},
+	]
+	for st in starters:
+		var sp_id: String = st["id"]
+		var col: Color = st["color"]
+		var sx: float = st["x"]
 
-	ped.add_child(_make_label3d("Starter Partners", Vector3(0.0, 1.95, 0.0), Color("#FDE047"), 30))
-	add_child(ped)
+		var pad := _make_mesh(CylinderMesh.new(), _make_mat(col, 0.28, 0.2, true, col, 1.4), Vector3(sx, 1.05, 0.0))
+		(pad.mesh as CylinderMesh).top_radius = 0.26
+		(pad.mesh as CylinderMesh).bottom_radius = 0.30
+		(pad.mesh as CylinderMesh).height = 0.08
+		table_root.add_child(pad)
+
+		# Skip placing the orb if the player already claimed this starter
+		if GameState.has_flag("has_starter") and GameState.starter_id == sp_id:
+			continue
+
+		var orb_node := Node3D.new()
+		orb_node.name = "StarterOrb_" + sp_id
+		orb_node.position = Vector3(sx, 1.12, 0.0)
+		orb_node.add_to_group("interactable")
+		orb_node.set_meta("interactable_type", "npc")
+		orb_node.set_meta("interactable_id", "starter_orb_" + sp_id)
+		orb_node.set_meta("prompt_text", "Inspect %s [E]" % str(st["label"]))
+		orb_node.set_meta("interact_radius", 2.8)
+		table_root.add_child(orb_node)
+
+		if not _try_spawn_glb_child(orb_node, "res://assets/models/capture_orb.glb", Vector3.ZERO, 0.72):
+			var ball := _make_mesh(SphereMesh.new(), _make_mat(col, 0.22, 0.25, true, col, 0.8), Vector3(0.0, 0.18, 0.0))
+			(ball.mesh as SphereMesh).radius = 0.19
+			(ball.mesh as SphereMesh).height = 0.38
+			orb_node.add_child(ball)
+		floating_props.append(orb_node)
+
+		var orb_lbl := _make_label3d(str(st["label"]).split(" ")[0], Vector3(0.0, 0.62, 0.0), col.lightened(0.4), 24)
+		orb_node.add_child(orb_lbl)
+
+	table_root.add_child(_make_label3d("Starter Capture Orbs", Vector3(0.0, 2.08, 0.0), Color("#FDE047"), 30))
 
 
 func _add_heal_beacon(pos: Vector3) -> void:

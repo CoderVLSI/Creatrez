@@ -69,6 +69,8 @@ var caught_creature: Dictionary = {}
 
 ## If true, emits EventBus signals when running inside a SceneTree with EventBus autoload.
 var emit_bus_signals: bool = true
+## Set false by BattleScene so timed event playback emits log messages once without duplicates.
+var emit_message_to_bus: bool = true
 
 ## Internal snapshots so Mega Evolution / Dynamax revert cleanly.
 var _mega_backups: Dictionary = {}
@@ -1633,7 +1635,8 @@ func get_snapshot(preview_dynamax: bool = false, preview_z: bool = false) -> Dic
 
 
 func _make_msg(text: String) -> Dictionary:
-	_emit_bus("battle_message", [text])
+	if emit_message_to_bus:
+		_emit_bus("battle_message", [text])
 	return {"kind": "message", "text": text}
 
 
