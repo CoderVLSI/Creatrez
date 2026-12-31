@@ -50,8 +50,8 @@ func _process(delta: float) -> void:
 func _init_default_inventory() -> void:
 	if inventory.is_empty():
 		inventory = {
-			"pokeball": 10,
-			"great_ball": 3,
+			"aero_ball": 10,
+			"great_orb": 3,
 			"potion": 5,
 			"super_potion": 2,
 			"revive": 1,

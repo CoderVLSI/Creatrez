@@ -8,20 +8,30 @@ signal interaction_prompt_changed(prompt_text: String)
 signal interacted_with(interactable: Node)
 signal step_taken(world_position: Vector3)
 
-@export var walk_speed: float = 6.5
-@export var sprint_speed: float = 11.2
-@export var acceleration: float = 14.0
-@export var rotation_speed: float = 12.0
-@export var gravity: float = 24.0
+@export var walk_speed: float = 6.8
+@export var sprint_speed: float = 11.6
+@export var acceleration: float = 18.0
+@export var deceleration: float = 16.0
+@export var rotation_speed: float = 14.0
+@export var jump_velocity: float = 10.5
+@export var gravity: float = 28.0
 @export var camera_sensitivity: float = 0.0045
 @export var camera_key_turn_speed: float = 2.0
+
+const COYOTE_TIME: float = 0.12
+const JUMP_BUFFER_TIME: float = 0.12
 
 var controls_enabled: bool = true
 var camera_yaw: float = 0.0
 var camera_pitch: float = -0.34
 var _orbit_dragging: bool = false
 var _walk_phase: float = 0.0
+var _idle_phase: float = 0.0
 var _step_distance: float = 0.0
+var _coyote_timer: float = 0.0
+var _jump_buffer_timer: float = 0.0
+var _was_on_floor: bool = true
+var _squash_scale: Vector3 = Vector3.ONE
 var _current_interactable: Node = null
 var _last_prompt: String = ""
 var _interact_scan_timer: float = 0.0
@@ -67,6 +77,9 @@ func _build_visuals() -> void:
 		var packed := load(glb_path)
 		if packed is PackedScene:
 			var inst: Node = packed.instantiate()
+			# Bob 1.4 GLB models face +Z; rotate once to face -Z (Godot forward).
+			if inst is Node3D:
+				(inst as Node3D).rotation.y = PI
 			_visual_root.add_child(inst)
 			return
 
@@ -216,6 +229,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mm := event as InputEventMouseMotion
 		camera_yaw -= mm.relative.x * camera_sensitivity
 		camera_pitch = clampf(camera_pitch - mm.relative.y * camera_sensitivity, -0.78, -0.10)
+	elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_SPACE:
+		if _current_interactable != null and is_instance_valid(_current_interactable):
+			interacted_with.emit(_current_interactable)
+		else:
+			_jump_buffer_timer = JUMP_BUFFER_TIME
+	elif event is InputEventJoypadButton and event.pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_Y:
+		_jump_buffer_timer = JUMP_BUFFER_TIME
 	elif event.is_action_pressed("interact"):
 		if _current_interactable != null and is_instance_valid(_current_interactable):
 			interacted_with.emit(_current_interactable)
@@ -231,14 +251,32 @@ func _physics_process(delta: float) -> void:
 		_spring_arm.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
 
 	if not controls_enabled:
-		velocity.x = lerpf(velocity.x, 0.0, acceleration * delta)
-		velocity.z = lerpf(velocity.z, 0.0, acceleration * delta)
+		velocity.x = lerpf(velocity.x, 0.0, deceleration * delta)
+		velocity.z = lerpf(velocity.z, 0.0, deceleration * delta)
 		if not is_on_floor():
 			velocity.y -= gravity * delta
 		move_and_slide()
-		_animate_walk(0.0, delta)
+		_animate_walk(0.0, false, delta)
 		_set_prompt("")
 		return
+
+	# Track coyote time & jump buffer
+	var on_floor_now := is_on_floor()
+	if on_floor_now:
+		_coyote_timer = COYOTE_TIME
+		if not _was_on_floor and velocity.y <= 0.1:
+			_squash_scale = Vector3(1.20, 0.80, 1.20)
+	else:
+		_coyote_timer = maxf(0.0, _coyote_timer - delta)
+	_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
+
+	# Execute buffered jump if grounded or inside coyote window
+	if _jump_buffer_timer > 0.0 and _coyote_timer > 0.0:
+		velocity.y = jump_velocity
+		_jump_buffer_timer = 0.0
+		_coyote_timer = 0.0
+		on_floor_now = false
+		_squash_scale = Vector3(0.86, 1.22, 0.86)
 
 	var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var basis := Basis(Vector3.UP, camera_yaw)
@@ -250,26 +288,28 @@ func _physics_process(delta: float) -> void:
 	var is_sprinting := Input.is_action_pressed("sprint")
 	var target_speed := sprint_speed if is_sprinting else walk_speed
 	var target_vel := move_dir * target_speed
+	var accel := (acceleration if move_dir.length() > 0.05 else deceleration) * (1.0 if on_floor_now else 0.65)
 
-	velocity.x = lerpf(velocity.x, target_vel.x, acceleration * delta)
-	velocity.z = lerpf(velocity.z, target_vel.z, acceleration * delta)
+	velocity.x = lerpf(velocity.x, target_vel.x, clampf(accel * delta, 0.0, 1.0))
+	velocity.z = lerpf(velocity.z, target_vel.z, clampf(accel * delta, 0.0, 1.0))
 
-	if not is_on_floor():
+	if not on_floor_now:
 		velocity.y -= gravity * delta
 	elif velocity.y < 0.0:
 		velocity.y = -0.1
 
+	_was_on_floor = on_floor_now
 	move_and_slide()
 
 	var h_speed := Vector2(velocity.x, velocity.z).length()
 	if move_dir.length() > 0.05 and _visual_root:
 		var desired_yaw := atan2(-move_dir.x, -move_dir.z)
-		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, desired_yaw, rotation_speed * delta)
+		_visual_root.rotation.y = lerp_angle(_visual_root.rotation.y, desired_yaw, clampf(rotation_speed * delta, 0.0, 1.0))
 		GameState.player_facing_yaw = _visual_root.rotation.y
 
-	_animate_walk(h_speed, delta)
+	_animate_walk(h_speed, is_sprinting, delta)
 
-	if h_speed > 0.3:
+	if h_speed > 0.3 and on_floor_now:
 		GameState.player_position = global_position
 		_step_distance += h_speed * delta
 		if _step_distance >= 1.8:
@@ -277,15 +317,47 @@ func _physics_process(delta: float) -> void:
 			step_taken.emit(global_position)
 			EventBus.player_moved.emit(global_position)
 
-	_update_nearest_interactable()
+	_interact_scan_timer -= delta
+	if _interact_scan_timer <= 0.0:
+		_interact_scan_timer = 0.1
+		_update_nearest_interactable()
 
 
-func _animate_walk(speed: float, delta: float) -> void:
+func _animate_walk(speed: float, is_sprinting: bool, delta: float) -> void:
 	if _visual_root == null:
 		return
+
+	_squash_scale = _squash_scale.lerp(Vector3.ONE, clampf(12.0 * delta, 0.0, 1.0))
+	var on_floor_now := is_on_floor()
+
+	if not on_floor_now:
+		# Mid-air jump tuck pose
+		_visual_root.position.y = lerpf(_visual_root.position.y, 0.10, clampf(10.0 * delta, 0.0, 1.0))
+		_visual_root.rotation.z = lerpf(_visual_root.rotation.z, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+		var air_tilt := -0.18 if velocity.y > 0.0 else 0.10
+		_visual_root.rotation.x = lerpf(_visual_root.rotation.x, air_tilt, clampf(8.0 * delta, 0.0, 1.0))
+		_visual_root.scale = _squash_scale
+		if _left_leg:
+			_left_leg.rotation.x = lerpf(_left_leg.rotation.x, 0.45, clampf(10.0 * delta, 0.0, 1.0))
+		if _right_leg:
+			_right_leg.rotation.x = lerpf(_right_leg.rotation.x, -0.30, clampf(10.0 * delta, 0.0, 1.0))
+		if _left_arm:
+			_left_arm.rotation.x = lerpf(_left_arm.rotation.x, -0.65, clampf(10.0 * delta, 0.0, 1.0))
+		if _right_arm:
+			_right_arm.rotation.x = lerpf(_right_arm.rotation.x, -0.65, clampf(10.0 * delta, 0.0, 1.0))
+		return
+
 	if speed > 0.35:
-		_walk_phase += delta * clampf(speed * 1.9, 6.0, 16.0)
-		var swing := sin(_walk_phase) * clampf(speed / sprint_speed, 0.35, 1.0) * 0.65
+		_walk_phase += delta * clampf(speed * 1.95, 7.0, 17.5)
+		var norm := clampf(speed / sprint_speed, 0.35, 1.0)
+		var bob_amp := 0.22 if is_sprinting else 0.14
+		var target_bob := absf(sin(_walk_phase)) * bob_amp * norm
+		_visual_root.position.y = lerpf(_visual_root.position.y, target_bob, clampf(18.0 * delta, 0.0, 1.0))
+		_visual_root.rotation.z = sin(_walk_phase) * 0.08 * norm
+		_visual_root.rotation.x = lerpf(_visual_root.rotation.x, -0.16 * norm if is_sprinting else -0.07 * norm, clampf(12.0 * delta, 0.0, 1.0))
+		_visual_root.scale = _squash_scale
+
+		var swing := sin(_walk_phase) * norm * 0.68
 		if _left_leg:
 			_left_leg.rotation.x = swing
 		if _right_leg:
@@ -294,35 +366,41 @@ func _animate_walk(speed: float, delta: float) -> void:
 			_left_arm.rotation.x = -swing * 0.85
 		if _right_arm:
 			_right_arm.rotation.x = swing * 0.85
-		_visual_root.position.y = absf(sin(_walk_phase)) * 0.06
 	else:
+		_idle_phase += delta * 2.4
+		var breath := 1.0 + sin(_idle_phase) * 0.022
+		_visual_root.position.y = lerpf(_visual_root.position.y, 0.0, clampf(12.0 * delta, 0.0, 1.0))
+		_visual_root.rotation.z = lerpf(_visual_root.rotation.z, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+		_visual_root.rotation.x = lerpf(_visual_root.rotation.x, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+		_visual_root.scale = Vector3(_squash_scale.x, _squash_scale.y * breath, _squash_scale.z)
 		if _left_leg:
-			_left_leg.rotation.x = lerpf(_left_leg.rotation.x, 0.0, 10.0 * delta)
+			_left_leg.rotation.x = lerpf(_left_leg.rotation.x, 0.0, clampf(10.0 * delta, 0.0, 1.0))
 		if _right_leg:
-			_right_leg.rotation.x = lerpf(_right_leg.rotation.x, 0.0, 10.0 * delta)
+			_right_leg.rotation.x = lerpf(_right_leg.rotation.x, 0.0, clampf(10.0 * delta, 0.0, 1.0))
 		if _left_arm:
-			_left_arm.rotation.x = lerpf(_left_arm.rotation.x, 0.0, 10.0 * delta)
+			_left_arm.rotation.x = lerpf(_left_arm.rotation.x, 0.0, clampf(10.0 * delta, 0.0, 1.0))
 		if _right_arm:
-			_right_arm.rotation.x = lerpf(_right_arm.rotation.x, 0.0, 10.0 * delta)
-		_visual_root.position.y = lerpf(_visual_root.position.y, 0.0, 10.0 * delta)
+			_right_arm.rotation.x = lerpf(_right_arm.rotation.x, 0.0, clampf(10.0 * delta, 0.0, 1.0))
 
 
 func _update_nearest_interactable() -> void:
+	if not is_inside_tree():
+		return
 	var candidates := get_tree().get_nodes_in_group("interactable")
 	var best: Node = null
-	var best_dist: float = 3.2
+	var best_dist_sq: float = 3.2 * 3.2
 
 	for node in candidates:
-		if not (node is Node3D):
+		if not is_instance_valid(node) or not (node is Node3D):
 			continue
 		var n3 := node as Node3D
 		if not n3.is_visible_in_tree():
 			continue
 		var radius := float(node.get_meta("interact_radius", 2.9))
-		var d := global_position.distance_to(n3.global_position)
-		if d <= radius and d < best_dist:
+		var d_sq := global_position.distance_squared_to(n3.global_position)
+		if d_sq <= radius * radius and d_sq < best_dist_sq:
 			best = node
-			best_dist = d
+			best_dist_sq = d_sq
 
 	_current_interactable = best
 	if best != null:

@@ -155,7 +155,16 @@ func _process(delta: float) -> void:
 		if prop is Node3D and is_instance_valid(prop):
 			(prop as Node3D).rotation.y += delta * 1.1
 
-	# Update roaming wild creatures
+	# Animate NPC idle breathing & gentle sway so characters feel alive
+	for i in range(current_zone.npc_nodes.size()):
+		var npc: Node3D = current_zone.npc_nodes[i]
+		if npc == null or not is_instance_valid(npc):
+			continue
+		var phase := float(i) * 1.37
+		npc.scale.y = 1.0 + sin(_float_time * 2.3 + phase) * 0.025
+		npc.rotation.z = sin(_float_time * 1.2 + phase) * 0.018
+
+	# Update roaming wild creatures with wandering, correct +Z facing & bouncy hops
 	for entry in current_zone.roaming_creatures:
 		var node: Node3D = entry.get("node", null)
 		if node == null or not is_instance_valid(node):
@@ -168,21 +177,26 @@ func _process(delta: float) -> void:
 		var target: Vector3 = entry.get("target", home)
 		var to_target := target - node.position
 		to_target.y = 0.0
+		var phase := home.x * 0.7 + home.z * 0.5
 		if to_target.length() < 0.45:
 			var wait := float(entry.get("wait_timer", 0.0)) - delta
 			if wait <= 0.0:
-				var offset := Vector3(randf_range(-4.5, 4.5), 0.0, randf_range(-4.5, 4.5))
+				var offset := Vector3(randf_range(-5.2, 5.2), 0.0, randf_range(-5.2, 5.2))
 				entry["target"] = home + offset
-				entry["wait_timer"] = randf_range(1.2, 3.0)
+				entry["wait_timer"] = randf_range(0.9, 2.4)
 			else:
 				entry["wait_timer"] = wait
+			# Gentle idle breath when resting
+			node.position.y = absf(sin(_float_time * 2.6 + phase)) * 0.08
+			node.scale.y = 1.0 + sin(_float_time * 2.6 + phase) * 0.03
 		else:
 			var dir := to_target.normalized()
-			node.position += dir * delta * 1.8
-			node.rotation.y = lerp_angle(node.rotation.y, atan2(-dir.x, -dir.z), delta * 6.0)
-
-		# Subtle bobbing
-		node.position.y = absf(sin(_float_time * 3.2 + home.x)) * 0.14
+			node.position += dir * delta * 2.15
+			# Bob 1.4 creatures face +Z, so atan2(dir.x, dir.z) faces travel direction
+			node.rotation.y = lerp_angle(node.rotation.y, atan2(dir.x, dir.z), clampf(delta * 7.5, 0.0, 1.0))
+			var hop := absf(sin(_float_time * 5.8 + phase))
+			node.position.y = hop * 0.24
+			node.scale.y = 0.94 + hop * 0.12
 
 
 func _on_zone_change_requested(zone_id: String, spawn_point: String) -> void:

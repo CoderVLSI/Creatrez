@@ -325,11 +325,15 @@ const TRAINERS: Dictionary = {
 ## Wild encounter tables per zone. Each entry has species_id, min_level, max_level, weight, optional is_dynamax / is_gmax.
 const ENCOUNTERS: Dictionary = {
 	"oakhaven_meadow": [
-		{"species_id": "gustwing", "min_level": 3, "max_level": 5, "weight": 30},
-		{"species_id": "voltpip", "min_level": 3, "max_level": 5, "weight": 25},
-		{"species_id": "fluffkin", "min_level": 3, "max_level": 5, "weight": 25},
-		{"species_id": "pebblo", "min_level": 4, "max_level": 6, "weight": 12},
-		{"species_id": "grubmite", "min_level": 3, "max_level": 5, "weight": 8}
+		{"species_id": "voltpip", "min_level": 3, "max_level": 5, "weight": 14},
+		{"species_id": "fluffkin", "min_level": 3, "max_level": 5, "weight": 14},
+		{"species_id": "pebblo", "min_level": 3, "max_level": 5, "weight": 12},
+		{"species_id": "grubmite", "min_level": 3, "max_level": 5, "weight": 12},
+		{"species_id": "claypup", "min_level": 3, "max_level": 6, "weight": 10},
+		{"species_id": "gustwing", "min_level": 3, "max_level": 5, "weight": 10},
+		{"species_id": "wisplet", "min_level": 3, "max_level": 5, "weight": 10},
+		{"species_id": "lunapix", "min_level": 3, "max_level": 5, "weight": 9},
+		{"species_id": "kelpling", "min_level": 4, "max_level": 6, "weight": 9}
 	],
 	"route_1": [
 		{"species_id": "gustwing", "min_level": 5, "max_level": 8, "weight": 25},
@@ -339,17 +343,16 @@ const ENCOUNTERS: Dictionary = {
 		{"species_id": "grubmite", "min_level": 5, "max_level": 8, "weight": 15}
 	],
 	"wild_area_south": [
-		{"species_id": "voltpip", "min_level": 10, "max_level": 14, "weight": 18},
-		{"species_id": "gustwing", "min_level": 10, "max_level": 14, "weight": 14},
-		{"species_id": "pebblo", "min_level": 11, "max_level": 15, "weight": 14},
-		{"species_id": "grubmite", "min_level": 10, "max_level": 13, "weight": 10},
-		{"species_id": "claypup", "min_level": 11, "max_level": 15, "weight": 12},
-		{"species_id": "wisplet", "min_level": 11, "max_level": 15, "weight": 8},
-		{"species_id": "lunapix", "min_level": 11, "max_level": 15, "weight": 8},
-		{"species_id": "kelpling", "min_level": 12, "max_level": 15, "weight": 8},
-		{"species_id": "sproutling", "min_level": 12, "max_level": 15, "weight": 3},
-		{"species_id": "cindercub", "min_level": 12, "max_level": 15, "weight": 3},
-		{"species_id": "droplett", "min_level": 12, "max_level": 15, "weight": 2}
+		{"species_id": "voltpip", "min_level": 3, "max_level": 6, "weight": 14},
+		{"species_id": "fluffkin", "min_level": 3, "max_level": 5, "weight": 12},
+		{"species_id": "pebblo", "min_level": 4, "max_level": 6, "weight": 12},
+		{"species_id": "grubmite", "min_level": 3, "max_level": 5, "weight": 11},
+		{"species_id": "claypup", "min_level": 3, "max_level": 6, "weight": 11},
+		{"species_id": "gustwing", "min_level": 3, "max_level": 5, "weight": 10},
+		{"species_id": "wisplet", "min_level": 4, "max_level": 6, "weight": 8},
+		{"species_id": "lunapix", "min_level": 4, "max_level": 6, "weight": 8},
+		{"species_id": "drakember", "min_level": 4, "max_level": 6, "weight": 7},
+		{"species_id": "rimekit", "min_level": 4, "max_level": 6, "weight": 7}
 	],
 	"wild_area_north": [
 		{"species_id": "sparklynx", "min_level": 20, "max_level": 26, "weight": 14},

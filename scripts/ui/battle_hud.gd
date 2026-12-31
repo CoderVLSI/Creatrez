@@ -894,19 +894,37 @@ func _open_bag_drawer() -> void:
 	for c in _drawer_list.get_children():
 		c.queue_free()
 	var items: Dictionary = _bag_items if not _bag_items.is_empty() else GameState.inventory
+	var orb_aliases := {
+		"pokeball": "aero_ball",
+		"great_ball": "great_orb",
+		"ultra_ball": "ultra_orb",
+	}
+	var normalized: Dictionary = {}
+	for raw_id in items.keys():
+		var qty := int(items[raw_id])
+		if qty <= 0:
+			continue
+		var key_str := str(raw_id)
+		var norm_id := str(orb_aliases.get(key_str, key_str))
+		normalized[norm_id] = int(normalized.get(norm_id, 0)) + qty
+
 	var shown := 0
-	for item_id in items.keys():
-		var qty := int(items[item_id])
+	for item_id in normalized.keys():
+		var qty := int(normalized[item_id])
 		if qty <= 0:
 			continue
 		var def := CreatrezItems.get_item(str(item_id))
 		var cat := str(def.get("category", ""))
 		if cat != "orb" and cat != "healing" and cat != "battle":
 			continue
-		if cat == "orb" and not _can_catch:
-			continue
 		var b := Button.new()
+		var blocked_orb: bool = (cat == "orb" and not _can_catch)
 		b.text = "%s  ×%d" % [str(def.get("name", item_id)), qty]
+		if blocked_orb:
+			b.disabled = true
+			b.tooltip_text = "Cannot catch another Trainer's creature!"
+		else:
+			b.tooltip_text = str(def.get("description", ""))
 		var i_tex := CreatrezUITheme.load_item_icon(str(item_id), cat)
 		if i_tex != null:
 			b.icon = i_tex
@@ -915,7 +933,7 @@ func _open_bag_drawer() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(0, 38)
 		var col := Color.from_string(str(def.get("color", "#06b6d4")), CreatrezUITheme.ACCENT_CYAN)
-		CreatrezUITheme.style_button(b, col, Color("#0f172a"), 0.06, 13)
+		CreatrezUITheme.style_button(b, CreatrezUITheme.BORDER_SUBTLE if blocked_orb else col, Color("#0f172a"), 0.06, 13)
 		var id_str := str(item_id)
 		b.pressed.connect(func():
 			_close_drawer()

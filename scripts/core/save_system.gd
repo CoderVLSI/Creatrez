@@ -109,6 +109,21 @@ func load_game(slot_or_path: Variant = 1) -> bool:
 		EventBus.load_completed.emit(path, false)
 		return false
 
+	# Migrate legacy Capture Orb item IDs from older saves.
+	var inv: Variant = state_data.get("inventory", null)
+	if inv is Dictionary:
+		var aliases := {
+			"pokeball": "aero_ball",
+			"great_ball": "great_orb",
+			"ultra_ball": "ultra_orb",
+		}
+		for old_id in aliases.keys():
+			if inv.has(old_id):
+				var new_id: String = aliases[old_id]
+				inv[new_id] = int(inv.get(new_id, 0)) + int(inv[old_id])
+				inv.erase(old_id)
+		state_data["inventory"] = inv
+
 	GameState.from_dict(state_data)
 	EventBus.load_completed.emit(path, true)
 	return true

@@ -11,6 +11,7 @@ var zone_display_name: String = "Oakhaven Village"
 var spawn_points: Dictionary = {"default": Vector3(0.0, 0.5, 8.0)}
 var roaming_creatures: Array[Dictionary] = []
 var floating_props: Array[Node3D] = []
+var npc_nodes: Array[Node3D] = []
 var grass_patches: Array[AABB] = []
 var has_wild_encounters: bool = false
 var encounter_zone_id: String = ""
@@ -23,6 +24,7 @@ func build_zone(target_zone_id: String) -> void:
 	spawn_points = {"default": Vector3(0.0, 0.5, 8.0)}
 	roaming_creatures.clear()
 	floating_props.clear()
+	npc_nodes.clear()
 	grass_patches.clear()
 	has_wild_encounters = false
 	encounter_zone_id = target_zone_id
@@ -819,6 +821,7 @@ func _add_npc(npc_id: String, npc_name: String, pos: Vector3, body_color: Color,
 	var lbl := _make_label3d(npc_name, Vector3(0.0, 2.38, 0.0), Color.WHITE, 36)
 	npc.add_child(lbl)
 	add_child(npc)
+	npc_nodes.append(npc)
 
 
 func _add_starter_pedestal(pos: Vector3) -> void:

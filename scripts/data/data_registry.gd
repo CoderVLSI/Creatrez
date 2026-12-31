@@ -45,8 +45,16 @@ static func get_max_move(base_move_id: String, species_id: String = "", is_gmax:
 	return _Moves.get_max_move(base_move_id, species_id, is_gmax)
 
 
+const _ITEM_ALIASES: Dictionary = {
+	"pokeball": "aero_ball",
+	"great_ball": "great_orb",
+	"ultra_ball": "ultra_orb"
+}
+
+
 static func get_item(item_id: String) -> Dictionary:
-	return _Items.get_item(item_id)
+	var canonical_id: String = str(_ITEM_ALIASES.get(item_id, item_id))
+	return _Items.get_item(canonical_id)
 
 
 static func get_all_items() -> Array:
