@@ -1,0 +1,212 @@
+class_name WorldManager
+extends Node3D
+## Manages active OverworldZone transitions, PlayerController spawning,
+## roaming wild creature movement, tall grass encounters, portals, and heal beacons.
+
+const _DataRegistry := preload("res://scripts/data/data_registry.gd")
+const _OverworldZone := preload("res://scripts/overworld/overworld_zone.gd")
+const _PlayerController := preload("res://scripts/overworld/player_controller.gd")
+
+signal interact_prompt_updated(prompt_text: String)
+signal zone_banner_requested(display_name: String)
+signal wild_battle_requested(species_id: String, level: int, zone_id: String, overrides: Dictionary)
+
+const ZONE_ALIASES: Dictionary = {
+	"thornwick_town": "oakhaven_village",
+}
+
+const ZONE_REQUIREMENTS: Dictionary = {
+	"verdant_stadium": {"flag": "has_starter", "msg": "Choose your starter partner in Oakhaven first!"},
+	"crucible_stadium": {"flag": "badge_verdant", "msg": "Earn the Verdant Badge before entering Crucible Stadium!"},
+	"maelstrom_stadium": {"flag": "badge_crucible", "msg": "Earn the Crucible Badge before entering Maelstrom Stadium!"},
+	"stormspire_stadium": {"flag": "badge_maelstrom", "msg": "Earn the Maelstrom Badge before entering Stormspire Stadium!"},
+	"crownhold_arena": {"flag": "badge_stormspire", "msg": "Collect all 4 Gym Badges to enter the Champion Cup!"},
+	"eclipse_sanctum": {"flag": "beat_rival_3", "msg": "Finish the Champion Cup Semifinal before entering Eclipse Sanctum!"},
+}
+
+var current_zone = null
+var player = null
+var is_active: bool = true
+
+var _encounter_cooldown: float = 0.0
+var _grass_step_chance: float = 0.22
+var _float_time: float = 0.0
+
+
+func _ready() -> void:
+	_ensure_player()
+	EventBus.zone_change_requested.connect(_on_zone_change_requested)
+
+
+func _ensure_player() -> void:
+	if player != null and is_instance_valid(player):
+		return
+	var player_scene_path := "res://scenes/overworld/player.tscn"
+	if ResourceLoader.exists(player_scene_path):
+		var packed := load(player_scene_path)
+		if packed is PackedScene:
+			player = packed.instantiate()
+	if player == null:
+		player = _PlayerController.new()
+		player.name = "Player"
+	add_child(player)
+	player.interaction_prompt_changed.connect(_on_player_prompt_changed)
+	player.interacted_with.connect(_on_player_interacted)
+	player.step_taken.connect(_on_player_step_taken)
+
+
+func set_world_active(active: bool) -> void:
+	is_active = active
+	visible = active
+	if player:
+		player.controls_enabled = active
+		player.set_camera_active(active)
+
+
+func set_controls_enabled(enabled: bool) -> void:
+	if player:
+		player.controls_enabled = enabled and is_active
+
+
+func load_zone(raw_zone_id: String, spawn_point: String = "default") -> void:
+	var zone_id := str(ZONE_ALIASES.get(raw_zone_id, raw_zone_id))
+	_ensure_player()
+
+	if current_zone != null and is_instance_valid(current_zone):
+		remove_child(current_zone)
+		current_zone.queue_free()
+		current_zone = null
+
+	var zone = _OverworldZone.new()
+	zone.name = "Zone_" + zone_id
+	add_child(zone)
+	zone.build_zone(zone_id)
+	current_zone = zone
+
+	var spawn_pos := zone.get_spawn_position(spawn_point)
+	if spawn_point == "saved" and GameState.player_position.length() > 0.1:
+		spawn_pos = GameState.player_position
+	player.global_position = spawn_pos
+	player.velocity = Vector3.ZERO
+	if spawn_point == "saved":
+		player.set_facing_yaw(GameState.player_facing_yaw)
+
+	_encounter_cooldown = 2.0
+	GameState.set_active_zone(zone_id, spawn_pos)
+	zone_banner_requested.emit(zone.zone_display_name)
+	EventBus.hud_message.emit(zone.zone_display_name, 2.2)
+
+
+func _process(delta: float) -> void:
+	if not is_active or current_zone == null:
+		return
+
+	_float_time += delta
+	if _encounter_cooldown > 0.0:
+		_encounter_cooldown = maxf(0.0, _encounter_cooldown - delta)
+
+	# Animate floating props (heal orbs, Eclipse Sovereign silhouette)
+	for prop in get_tree().get_nodes_in_group("floating_prop"):
+		if prop is Node3D and is_instance_valid(prop):
+			var p3 := prop as Node3D
+			p3.rotation.y += delta * 1.1
+
+	# Update roaming wild creatures
+	for entry in current_zone.roaming_creatures:
+		var node: Node3D = entry.get("node", null)
+		if node == null or not is_instance_valid(node):
+			continue
+		var cd := float(entry.get("cooldown", 0.0))
+		if cd > 0.0:
+			entry["cooldown"] = maxf(0.0, cd - delta)
+			continue
+		var home: Vector3 = entry.get("home", Vector3.ZERO)
+		var target: Vector3 = entry.get("target", home)
+		var to_target := target - node.position
+		to_target.y = 0.0
+		if to_target.length() < 0.45:
+			var wait := float(entry.get("wait_timer", 0.0)) - delta
+			if wait <= 0.0:
+				var offset := Vector3(randf_range(-4.5, 4.5), 0.0, randf_range(-4.5, 4.5))
+				entry["target"] = home + offset
+				entry["wait_timer"] = randf_range(1.2, 3.0)
+			else:
+				entry["wait_timer"] = wait
+		else:
+			var dir := to_target.normalized()
+			node.position += dir * delta * 1.8
+			node.rotation.y = lerp_angle(node.rotation.y, atan2(-dir.x, -dir.z), delta * 6.0)
+
+		# Subtle bobbing
+		node.position.y = absf(sin(_float_time * 3.2 + home.x)) * 0.14
+
+
+func _on_zone_change_requested(zone_id: String, spawn_point: String) -> void:
+	load_zone(zone_id, spawn_point)
+
+
+func _on_player_prompt_changed(prompt_text: String) -> void:
+	interact_prompt_updated.emit(prompt_text)
+
+
+func _on_player_interacted(interactable: Node) -> void:
+	if not is_active or interactable == null:
+		return
+	var i_type := str(interactable.get_meta("interactable_type", ""))
+	match i_type:
+		"npc":
+			var npc_id := str(interactable.get_meta("interactable_id", ""))
+			EventBus.npc_interacted.emit(npc_id)
+		"heal":
+			GameState.heal_all_party()
+			EventBus.healing_station_used.emit(str(interactable.get_meta("interactable_id", "heal_station")))
+			EventBus.hud_message.emit("All party creatures restored to full HP & PP!", 2.8)
+		"signpost":
+			var msg := str(interactable.get_meta("sign_text", ""))
+			EventBus.dialogue_requested.emit([msg], "Signpost", {"node_id": "", "choices": [], "next_id": ""})
+		"portal":
+			var target := str(interactable.get_meta("target_zone", ""))
+			var spawn := str(interactable.get_meta("spawn_point", "default"))
+			if ZONE_REQUIREMENTS.has(target):
+				var req: Dictionary = ZONE_REQUIREMENTS[target]
+				var flag := str(req.get("flag", ""))
+				if not flag.is_empty() and not GameState.has_flag(flag):
+					EventBus.hud_message.emit(str(req.get("msg", "Area locked!")), 3.0)
+					return
+			EventBus.zone_change_requested.emit(target, spawn)
+		"wild_creature":
+			if GameState.party.is_empty():
+				EventBus.hud_message.emit("Choose your first partner in Oakhaven first!", 2.5)
+				return
+			var sp_id := str(interactable.get_meta("species_id", "voltpip"))
+			var lv := int(interactable.get_meta("level", 10))
+			wild_battle_requested.emit(sp_id, lv, current_zone.zone_id, {})
+			EventBus.wild_encounter_triggered.emit(sp_id, lv, current_zone.zone_id)
+		_:
+			pass
+
+
+func _on_player_step_taken(world_pos: Vector3) -> void:
+	if not is_active or current_zone == null:
+		return
+	if not current_zone.has_wild_encounters:
+		return
+	if GameState.party.is_empty():
+		return
+	if _encounter_cooldown > 0.0:
+		return
+	if not current_zone.is_in_tall_grass(world_pos):
+		return
+	if randf() <= _grass_step_chance:
+		_encounter_cooldown = 4.5
+		var enc := _DataRegistry.roll_wild_encounter(current_zone.encounter_zone_id)
+		if not enc.is_empty():
+			var sp_id := str(enc.get("species_id", "voltpip"))
+			var lv := int(enc.get("level", 5))
+			var overrides: Dictionary = {}
+			if bool(enc.get("is_dynamax_raid", false)):
+				overrides["is_dynamax_raid"] = true
+			if bool(enc.get("has_gmax_factor", false)):
+				overrides["has_gmax_factor"] = true
+			wild_battle_requested.emit(sp_id, lv, current_zone.zone_id, overrides)
+			EventBus.wild_encounter_triggered.emit(sp_id, lv, current_zone.zone_id)

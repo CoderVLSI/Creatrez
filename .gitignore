@@ -1,0 +1,31 @@
+# Godot 4 generated cache and temporary files
+.godot/
+*.translation
+.mono/
+data_*/
+mono_crash.*.json
+
+# Export artifacts and local builds
+build/
+builds/
+export/
+export_presets.cfg
+
+# Imported binary cache (sources stay tracked)
+*.ctex
+*.md5
+
+# Python tooling cache
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Keep vendored bob engine intact
+!tools/bob/

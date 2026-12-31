@@ -1,0 +1,64 @@
+[gd_scene load_steps=6 format=3 uid="uid://creatrez_battle_scene"]
+
+[ext_resource type="Script" path="res://scripts/battle/battle_scene.gd" id="1_scene"]
+[ext_resource type="Script" path="res://scripts/battle/battle_vfx.gd" id="2_vfx"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMat_stadium"]
+sky_top_color = Color(0.05, 0.08, 0.18, 1)
+sky_horizon_color = Color(0.18, 0.12, 0.34, 1)
+ground_bottom_color = Color(0.03, 0.04, 0.09, 1)
+ground_horizon_color = Color(0.12, 0.09, 0.24, 1)
+
+[sub_resource type="Sky" id="Sky_stadium"]
+sky_material = SubResource("SkyMat_stadium")
+
+[sub_resource type="Environment" id="Env_stadium"]
+background_mode = 2
+sky = SubResource("Sky_stadium")
+ambient_light_source = 3
+ambient_light_color = Color(0.75, 0.8, 0.95, 1)
+ambient_light_energy = 0.65
+tonemap_mode = 2
+glow_enabled = true
+glow_intensity = 0.65
+glow_bloom = 0.18
+
+[node name="BattleScene" type="Node3D"]
+script = ExtResource("1_scene")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_stadium")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.707107, -0.5, 0.5, 0, 0.707107, 0.707107, -0.707107, -0.5, 0.5, 8, 16, 10)
+light_color = Color(1, 0.96, 0.9, 1)
+light_energy = 1.4
+shadow_enabled = true
+
+[node name="RimLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.707107, 0.353553, -0.612372, 0, 0.866025, 0.5, 0.707107, 0.353553, -0.612372, -10, 12, -10)
+light_color = Color(0.25, 0.78, 1, 1)
+light_energy = 0.65
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.927184, 0.374607, 0, -0.374607, 0.927184, -9.2, 5.2, 8.8)
+current = true
+fov = 52.0
+near = 0.1
+far = 160.0
+
+[node name="ArenaRoot" type="Node3D" parent="."]
+
+[node name="PlayerAnchor" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, 0, 2.2)
+
+[node name="EnemyAnchor" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, 0, -2.2)
+
+[node name="BattleVFX" type="Node3D" parent="."]
+script = ExtResource("2_vfx")
+
+[node name="SfxPlayer" type="AudioStreamPlayer" parent="."]
+
+[node name="BgmPlayer" type="AudioStreamPlayer" parent="."]
+volume_db = -8.0

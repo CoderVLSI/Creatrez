@@ -1,0 +1,599 @@
+class_name BattleScene
+extends Node3D
+
+## 3D Stadium Battle Arena Controller for Creatrez.
+## Orchestrates BattleEngine, BattleAI, BattleVFX, GLB/procedural arena & creatures,
+## dynamic camera choreography, audio playback, EventBus sync, and UI signals.
+
+signal battle_finished(result: Dictionary)
+signal ui_state_updated(state: Dictionary)
+signal log_message(text: String)
+signal damage_popup(side: String, amount: int, is_crit: bool, effectiveness: float)
+signal gimmick_banner(title: String, subtitle: String, color: Color)
+signal screen_flash(color: Color, duration: float)
+
+const BattleEngine = preload("res://scripts/battle/battle_engine.gd")
+const BattleAI = preload("res://scripts/battle/battle_ai.gd")
+const BattleVFX = preload("res://scripts/battle/battle_vfx.gd")
+const DataRegistry = preload("res://scripts/data/data_registry.gd")
+const CreatrezTypes = preload("res://scripts/data/types.gd")
+
+const PLAYER_SPAWN := Vector3(-4.2, 0.0, 2.2)
+const ENEMY_SPAWN := Vector3(4.2, 0.0, -2.2)
+
+const CAM_IDLE_POS := Vector3(-9.2, 5.2, 8.8)
+const CAM_IDLE_TARGET := Vector3(0.4, 1.4, -0.2)
+
+@onready var camera: Camera3D = get_node_or_null("Camera3D")
+@onready var arena_root: Node3D = get_node_or_null("ArenaRoot")
+@onready var player_anchor: Node3D = get_node_or_null("PlayerAnchor")
+@onready var enemy_anchor: Node3D = get_node_or_null("EnemyAnchor")
+@onready var vfx: BattleVFX = get_node_or_null("BattleVFX")
+@onready var sfx_player: AudioStreamPlayer = get_node_or_null("SfxPlayer")
+@onready var bgm_player: AudioStreamPlayer = get_node_or_null("BgmPlayer")
+
+var engine: BattleEngine = BattleEngine.new()
+var ai: BattleAI = BattleAI.new()
+
+var _busy: bool = false
+var _cam_mode: String = "idle"
+var _cam_timer: float = 0.0
+var _cam_target_pos: Vector3 = CAM_IDLE_POS
+var _cam_target_look: Vector3 = CAM_IDLE_TARGET
+var _cam_focus_point: Vector3 = CAM_IDLE_TARGET
+
+var _player_model: Node3D = null
+var _enemy_model: Node3D = null
+var _player_base_scale: float = 1.0
+var _enemy_base_scale: float = 1.0
+var _elapsed: float = 0.0
+
+
+func _ready() -> void:
+	_ensure_scene_nodes()
+	if vfx != null and not vfx.screen_flash_requested.is_connected(_on_vfx_flash):
+		vfx.screen_flash_requested.connect(_on_vfx_flash)
+
+	# Auto-start if GameState has a pending battle
+	if not GameState.pending_battle.is_empty():
+		var ctx := GameState.pending_battle.duplicate(true)
+		GameState.pending_battle.clear()
+		setup_battle(ctx)
+
+
+func _ensure_scene_nodes() -> void:
+	if camera == null:
+		camera = Camera3D.new()
+		camera.name = "Camera3D"
+		camera.position = CAM_IDLE_POS
+		camera.current = true
+		add_child(camera)
+	if arena_root == null:
+		arena_root = Node3D.new()
+		arena_root.name = "ArenaRoot"
+		add_child(arena_root)
+	if player_anchor == null:
+		player_anchor = Node3D.new()
+		player_anchor.name = "PlayerAnchor"
+		player_anchor.position = PLAYER_SPAWN
+		add_child(player_anchor)
+	if enemy_anchor == null:
+		enemy_anchor = Node3D.new()
+		enemy_anchor.name = "EnemyAnchor"
+		enemy_anchor.position = ENEMY_SPAWN
+		add_child(enemy_anchor)
+	if vfx == null:
+		vfx = BattleVFX.new()
+		vfx.name = "BattleVFX"
+		add_child(vfx)
+	if sfx_player == null:
+		sfx_player = AudioStreamPlayer.new()
+		sfx_player.name = "SfxPlayer"
+		add_child(sfx_player)
+	if bgm_player == null:
+		bgm_player = AudioStreamPlayer.new()
+		bgm_player.name = "BgmPlayer"
+		add_child(bgm_player)
+
+
+func setup_battle(context: Dictionary) -> void:
+	_busy = true
+	var p_party := GameState.party.duplicate(true)
+	if p_party.is_empty():
+		# Fallback starter so battle scene can be tested standalone
+		p_party.append(DataRegistry.create_creature_instance("solarmonarch", 40, "", false, "solarmonarchite"))
+
+	var e_party: Array = context.get("enemy_party", [])
+	if e_party.is_empty():
+		var t_id := str(context.get("trainer_id", ""))
+		if t_id != "":
+			e_party = DataRegistry.build_trainer_party(t_id)
+		else:
+			var sp_id := str(context.get("wild_species_id", "gustwing"))
+			var lv := int(context.get("wild_level", 12))
+			e_party = [DataRegistry.create_creature_instance(sp_id, lv)]
+
+	_build_arena(str(context.get("arena_model", "res://assets/models/stadium_arena.glb")), str(context.get("kind", "wild")))
+	var start_res := engine.start_battle(context, p_party, e_party, GameState.unlocked_gimmicks)
+	_spawn_active_models()
+	_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
+	_play_bgm_for_context(context)
+
+	for ev in start_res.get("events", []):
+		await _play_event(ev)
+
+	_busy = false
+	_emit_ui_state()
+
+
+func _build_arena(model_path: String, kind: String) -> void:
+	for child in arena_root.get_children():
+		child.queue_free()
+
+	var loaded := _try_load_glb(model_path)
+	if loaded != null:
+		arena_root.add_child(loaded)
+		return
+
+	# Rich procedural stylized Stadium Arena fallback
+	var floor_mesh := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 16.0
+	cyl.bottom_radius = 17.5
+	cyl.height = 0.6
+	cyl.radial_segments = 32
+	floor_mesh.mesh = cyl
+	var f_mat := StandardMaterial3D.new()
+	f_mat.albedo_color = Color(0.09, 0.36, 0.24) if kind == "wild" else Color(0.11, 0.16, 0.26)
+	f_mat.roughness = 0.72
+	floor_mesh.material_override = f_mat
+	floor_mesh.position = Vector3(0, -0.3, 0)
+	arena_root.add_child(floor_mesh)
+
+	# Glowing center battle ring
+	var center_ring := MeshInstance3D.new()
+	var c_torus := TorusMesh.new()
+	c_torus.inner_radius = 2.6
+	c_torus.outer_radius = 2.85
+	center_ring.mesh = c_torus
+	var r_mat := StandardMaterial3D.new()
+	r_mat.albedo_color = Color(0.02, 0.71, 0.83) if kind != "boss" else Color(0.96, 0.24, 0.58)
+	r_mat.emission_enabled = true
+	r_mat.emission = r_mat.albedo_color
+	r_mat.emission_energy_multiplier = 2.2
+	center_ring.material_override = r_mat
+	center_ring.position = Vector3(0, 0.04, 0)
+	arena_root.add_child(center_ring)
+
+	# Outer stadium wall rim & floodlight pillars
+	var wall := MeshInstance3D.new()
+	var w_torus := TorusMesh.new()
+	w_torus.inner_radius = 14.5
+	w_torus.outer_radius = 16.8
+	w_torus.rings = 32
+	wall.mesh = w_torus
+	var w_mat := StandardMaterial3D.new()
+	w_mat.albedo_color = Color(0.08, 0.11, 0.18)
+	w_mat.roughness = 0.45
+	w_mat.metallic = 0.3
+	wall.material_override = w_mat
+	wall.position = Vector3(0, 1.1, 0)
+	arena_root.add_child(wall)
+
+	for i in range(8):
+		var angle := (TAU / 8.0) * float(i)
+		var pillar := MeshInstance3D.new()
+		var p_box := BoxMesh.new()
+		p_box.size = Vector3(0.7, 9.5, 0.7)
+		pillar.mesh = p_box
+		var p_mat := StandardMaterial3D.new()
+		p_mat.albedo_color = Color(0.16, 0.20, 0.30)
+		p_mat.metallic = 0.5
+		p_mat.roughness = 0.35
+		pillar.material_override = p_mat
+		pillar.position = Vector3(cos(angle) * 16.2, 4.7, sin(angle) * 16.2)
+		arena_root.add_child(pillar)
+
+		var lamp := MeshInstance3D.new()
+		var l_sphere := SphereMesh.new()
+		l_sphere.radius = 0.55
+		lamp.mesh = l_sphere
+		var l_mat := StandardMaterial3D.new()
+		var l_col := Color(0.06, 0.78, 0.96) if i % 2 == 0 else Color(0.96, 0.25, 0.52)
+		l_mat.albedo_color = l_col
+		l_mat.emission_enabled = true
+		l_mat.emission = l_col
+		l_mat.emission_energy_multiplier = 3.0
+		lamp.material_override = l_mat
+		lamp.position = Vector3(cos(angle) * 15.6, 9.8, sin(angle) * 15.6)
+		arena_root.add_child(lamp)
+
+
+func _spawn_active_models() -> void:
+	_replace_creature_model("player", engine.get_active("player"))
+	_replace_creature_model("enemy", engine.get_active("enemy"))
+
+
+func _replace_creature_model(side: String, creature: Dictionary) -> void:
+	var anchor := player_anchor if side == "player" else enemy_anchor
+	for child in anchor.get_children():
+		child.queue_free()
+	vfx.remove_dynamax_halo(side)
+
+	if creature.is_empty():
+		return
+
+	var sp_id := str(creature.get("species_id", ""))
+	var model_id := str(creature.get("model_id", sp_id))
+	var path := "res://assets/models/%s.glb" % model_id
+	var model := _try_load_glb(path)
+	if model == null:
+		model = _build_procedural_creature(creature)
+
+	anchor.add_child(model)
+	# Face opponent across the arena
+	var target_pos := ENEMY_SPAWN if side == "player" else PLAYER_SPAWN
+	model.look_at(Vector3(target_pos.x, model.global_position.y, target_pos.z), Vector3.UP)
+	model.rotate_y(PI)
+
+	var base_scale := 1.0
+	if bool(creature.get("is_dynamax", false)):
+		base_scale = 2.8
+	elif bool(creature.get("is_mega", false)):
+		base_scale = 1.18
+	model.scale = Vector3.ONE * base_scale
+
+	if side == "player":
+		_player_model = model
+		_player_base_scale = 1.0
+	else:
+		_enemy_model = model
+		_enemy_base_scale = 1.0
+
+
+func _build_procedural_creature(creature: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	var sp := DataRegistry.get_species(str(creature.get("species_id", "")))
+	var colors: Dictionary = creature.get("colors", sp.get("colors", {}))
+	var primary := Color.from_string(str(colors.get("primary", "#38BDF8")), Color(0.22, 0.74, 0.97))
+	var secondary := Color.from_string(str(colors.get("secondary", "#1E293B")), Color(0.12, 0.16, 0.23))
+	var accent := Color.from_string(str(colors.get("accent", "#FACC15")), Color(0.98, 0.8, 0.08))
+
+	var body_mat := StandardMaterial3D.new()
+	body_mat.albedo_color = primary
+	body_mat.roughness = 0.42
+	body_mat.metallic = 0.12
+
+	var sec_mat := StandardMaterial3D.new()
+	sec_mat.albedo_color = secondary
+	sec_mat.roughness = 0.55
+
+	var acc_mat := StandardMaterial3D.new()
+	acc_mat.albedo_color = accent
+	acc_mat.emission_enabled = true
+	acc_mat.emission = accent
+	acc_mat.emission_energy_multiplier = 1.4
+
+	# Glowing base pedestal ring
+	var base_ring := MeshInstance3D.new()
+	var t_mesh := TorusMesh.new()
+	t_mesh.inner_radius = 0.72
+	t_mesh.outer_radius = 0.86
+	base_ring.mesh = t_mesh
+	base_ring.material_override = acc_mat
+	base_ring.position = Vector3(0, 0.06, 0)
+	root.add_child(base_ring)
+
+	# Stylized body
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.48
+	cap.height = 1.25
+	body.mesh = cap
+	body.material_override = body_mat
+	body.position = Vector3(0, 0.78, 0)
+	root.add_child(body)
+
+	# Head
+	var head := MeshInstance3D.new()
+	var h_sph := SphereMesh.new()
+	h_sph.radius = 0.40
+	h_sph.height = 0.76
+	head.mesh = h_sph
+	head.material_override = body_mat
+	head.position = Vector3(0, 1.45, 0.16)
+	root.add_child(head)
+
+	# Crest / ears
+	for s in [-1.0, 1.0]:
+		var horn := MeshInstance3D.new()
+		var c_mesh := CylinderMesh.new()
+		c_mesh.top_radius = 0.02
+		c_mesh.bottom_radius = 0.13
+		c_mesh.height = 0.42
+		horn.mesh = c_mesh
+		horn.material_override = acc_mat if s > 0 else sec_mat
+		horn.position = Vector3(0.24 * s, 1.82, 0.08)
+		horn.rotation.z = deg_to_rad(-18.0 * s)
+		root.add_child(horn)
+
+		var eye := MeshInstance3D.new()
+		var e_sph := SphereMesh.new()
+		e_sph.radius = 0.07
+		e_sph.height = 0.14
+		eye.mesh = e_sph
+		var e_mat := StandardMaterial3D.new()
+		e_mat.albedo_color = Color.WHITE
+		e_mat.emission_enabled = true
+		e_mat.emission = Color.WHITE
+		eye.material_override = e_mat
+		eye.position = Vector3(0.16 * s, 1.50, 0.48)
+		root.add_child(eye)
+
+	# Stylized tail
+	var tail := MeshInstance3D.new()
+	var t_cap := CylinderMesh.new()
+	t_cap.top_radius = 0.04
+	t_cap.bottom_radius = 0.2
+	t_cap.height = 0.85
+	tail.mesh = t_cap
+	tail.material_override = sec_mat
+	tail.position = Vector3(0, 0.75, -0.58)
+	tail.rotation.x = deg_to_rad(-55.0)
+	root.add_child(tail)
+
+	return root
+
+
+func _try_load_glb(res_path: String) -> Node3D:
+	if res_path.is_empty() or not ResourceLoader.exists(res_path):
+		return null
+	var res := ResourceLoader.load(res_path)
+	if res is PackedScene:
+		var inst: Node = res.instantiate()
+		if inst is Node3D:
+			return inst as Node3D
+	return null
+
+
+# --- Player Action Entry Point ---
+
+func submit_player_action(action: Dictionary) -> void:
+	if _busy or engine.is_over:
+		return
+	_busy = true
+
+	# Consume item from GameState inventory if using ball/item
+	var a_type := str(action.get("type", "move"))
+	if a_type == "ball":
+		var b_id := str(action.get("ball_id", "aero_ball"))
+		GameState.remove_item(b_id, 1)
+	elif a_type == "item":
+		var i_id := str(action.get("item_id", ""))
+		GameState.remove_item(i_id, 1)
+
+	var enemy_action := ai.choose_action(engine, "enemy")
+	var turn_res := engine.execute_turn(action, enemy_action)
+
+	for ev in turn_res.get("events", []):
+		await _play_event(ev)
+
+	_emit_ui_state()
+	_busy = false
+
+	if bool(turn_res.get("is_over", false)):
+		var result: Dictionary = turn_res.get("result", {})
+		_sync_result_to_gamestate(result)
+		battle_finished.emit(result)
+
+
+func _sync_result_to_gamestate(result: Dictionary) -> void:
+	var updated_party: Array = result.get("player_party", [])
+	if not updated_party.is_empty():
+		GameState.party.clear()
+		for c in updated_party:
+			if c is Dictionary:
+				GameState.party.append(c.duplicate(true))
+		EventBus.party_changed.emit()
+
+	var money := int(result.get("money_earned", 0))
+	if money > 0:
+		GameState.add_money(money)
+
+	var caught: Dictionary = result.get("caught_creature", {})
+	if not caught.is_empty():
+		GameState.add_creature_to_party(caught)
+
+	var ctx: Dictionary = result.get("context", {})
+	var badge := str(ctx.get("badge_reward", ""))
+	if str(result.get("outcome", "")) == "win" and badge != "":
+		GameState.add_badge(badge)
+
+
+func get_ui_snapshot(preview_dynamax: bool = false, preview_z: bool = false) -> Dictionary:
+	return engine.get_snapshot(preview_dynamax, preview_z)
+
+
+func can_run() -> bool:
+	return bool(engine.battle_context.get("can_run", engine.battle_context.get("kind", "wild") == "wild"))
+
+
+func can_catch() -> bool:
+	return bool(engine.battle_context.get("can_catch", engine.battle_context.get("kind", "wild") == "wild"))
+
+
+func _emit_ui_state() -> void:
+	ui_state_updated.emit(engine.get_snapshot())
+
+
+# --- Event Choreography ---
+
+func _play_event(ev: Dictionary) -> void:
+	var kind := str(ev.get("kind", ""))
+	match kind:
+		"message":
+			log_message.emit(str(ev.get("text", "")))
+			await get_tree().create_timer(0.32).timeout
+		"mega":
+			var side := str(ev.get("side", "player"))
+			var node := _player_model if side == "player" else _enemy_model
+			var accent := Color.from_string(str(ev.get("accent_color", "#FDE047")), Color(1.0, 0.85, 0.25))
+			gimmick_banner.emit("MEGA EVOLUTION!", str(ev.get("form_name", "")), accent)
+			_play_sfx("res://assets/audio/mega_evolve.wav")
+			if node != null:
+				_set_camera_mode("mega_closeup", node.global_position + Vector3(0, 1.2, 0), 1.15)
+				vfx.play_mega_evolution(node, accent, float(ev.get("scale", 1.18)))
+			await get_tree().create_timer(0.95).timeout
+			_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
+			_emit_ui_state()
+		"z_move":
+			var side := str(ev.get("side", "player"))
+			var atk_node := _player_model if side == "player" else _enemy_model
+			var def_node := _enemy_model if side == "player" else _player_model
+			var m_type := str(ev.get("move_type", "Normal"))
+			var col := CreatrezTypes.get_color(m_type)
+			gimmick_banner.emit("Z-POWER UNLEASHED!", str(ev.get("move_name", "")), col)
+			_play_sfx("res://assets/audio/z_move.wav")
+			if atk_node != null and def_node != null:
+				_set_camera_mode("z_move_sweep", atk_node.global_position.lerp(def_node.global_position, 0.5) + Vector3(0, 1.4, 0), 1.05)
+				vfx.play_z_move(atk_node, def_node, m_type)
+			await get_tree().create_timer(0.92).timeout
+			_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
+		"dynamax":
+			var side := str(ev.get("side", "player"))
+			var node := _player_model if side == "player" else _enemy_model
+			var is_gmax := bool(ev.get("is_gmax", false))
+			var col := Color.from_string(str(ev.get("tint_color", "#EC4899")), Color(0.93, 0.28, 0.6))
+			gimmick_banner.emit("GIGANTAMAX!" if is_gmax else "DYNAMAX!", str(ev.get("display_name", "")), col)
+			_play_sfx("res://assets/audio/dynamax_roar.wav")
+			if node != null:
+				_set_camera_mode("dynamax_tilt", node.global_position + Vector3(0, 2.2, 0), 1.25)
+				vfx.play_dynamax(node, side, is_gmax, col, float(ev.get("scale", 2.8)))
+			await get_tree().create_timer(1.05).timeout
+			_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
+			_emit_ui_state()
+		"dynamax_end":
+			var side := str(ev.get("side", "player"))
+			var node := _player_model if side == "player" else _enemy_model
+			var base_s := _player_base_scale if side == "player" else _enemy_base_scale
+			vfx.play_dynamax_revert(node, side, base_s)
+			await get_tree().create_timer(0.55).timeout
+			_emit_ui_state()
+		"attack":
+			var side := str(ev.get("side", "player"))
+			var atk_node := _player_model if side == "player" else _enemy_model
+			if atk_node != null and not bool(ev.get("is_z_move", false)):
+				_set_camera_mode("attack_lunge", atk_node.global_position + Vector3(0, 1.0, 0), 0.45)
+				var start_p := atk_node.position
+				var dir := (ENEMY_SPAWN - PLAYER_SPAWN).normalized() if side == "player" else (PLAYER_SPAWN - ENEMY_SPAWN).normalized()
+				var tw := create_tween()
+				tw.tween_property(atk_node, "position", start_p + dir * 1.1, 0.14)
+				tw.tween_property(atk_node, "position", start_p, 0.16)
+			await get_tree().create_timer(0.28).timeout
+		"damage":
+			var side := str(ev.get("side", "enemy"))
+			var def_node := _player_model if side == "player" else _enemy_model
+			var amt := int(ev.get("amount", 0))
+			var eff := float(ev.get("effectiveness", 1.0))
+			var crit := bool(ev.get("is_crit", false))
+			var m_type := str(ev.get("move_type", "Normal"))
+			var hit_sfx := "res://assets/audio/hit_super.wav" if eff > 1.0 else ("res://assets/audio/hit_resist.wav" if eff < 1.0 else "res://assets/audio/hit_normal.wav")
+			_play_sfx(hit_sfx)
+			vfx.play_attack_impact(def_node, m_type, eff)
+			damage_popup.emit(side, amt, crit, eff)
+			_emit_ui_state()
+			await get_tree().create_timer(0.36).timeout
+		"faint":
+			var side := str(ev.get("side", "enemy"))
+			var node := _player_model if side == "player" else _enemy_model
+			_play_sfx("res://assets/audio/capture_fail.wav")
+			vfx.play_faint(node)
+			await get_tree().create_timer(0.55).timeout
+		"switch":
+			var side := str(ev.get("side", "player"))
+			var c: Dictionary = ev.get("creature", {})
+			_replace_creature_model(side, c)
+			_emit_ui_state()
+			await get_tree().create_timer(0.35).timeout
+		"capture_attempt":
+			var shakes := int(ev.get("shakes", 0))
+			var caught := bool(ev.get("caught", false))
+			var b_col := Color.from_string(str(ev.get("ball_color", "#E5484D")), Color(0.9, 0.28, 0.3))
+			_play_sfx("res://assets/audio/orb_throw.wav")
+			vfx.play_capture_orb(PLAYER_SPAWN + Vector3(0, 1.5, 0), _enemy_model, b_col, shakes, caught)
+			await get_tree().create_timer(1.2 + float(shakes) * 0.6).timeout
+		"capture_success":
+			_play_sfx("res://assets/audio/capture_success.wav")
+			await get_tree().create_timer(0.4).timeout
+		"battle_end":
+			_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
+			await get_tree().create_timer(0.35).timeout
+		_:
+			await get_tree().create_timer(0.1).timeout
+
+
+# --- Camera Choreography ---
+
+func _set_camera_mode(mode: String, focus: Vector3, duration: float) -> void:
+	_cam_mode = mode
+	_cam_focus_point = focus
+	_cam_timer = duration
+	match mode:
+		"mega_closeup":
+			_cam_target_pos = focus + Vector3(-2.6, 1.4, 3.8)
+			_cam_target_look = focus
+		"z_move_sweep":
+			_cam_target_pos = Vector3(0.0, 6.4, 11.2)
+			_cam_target_look = focus
+		"dynamax_tilt":
+			_cam_target_pos = focus + Vector3(-5.8, -0.6, 7.6)
+			_cam_target_look = focus + Vector3(0, 2.2, 0)
+		"attack_lunge":
+			_cam_target_pos = focus + Vector3(-4.2, 2.5, 5.4)
+			_cam_target_look = focus
+		_:
+			_cam_target_pos = CAM_IDLE_POS
+			_cam_target_look = CAM_IDLE_TARGET
+
+
+func _process(delta: float) -> void:
+	_elapsed += delta
+	if camera == null:
+		return
+	if _cam_timer > 0.0:
+		_cam_timer -= delta
+		if _cam_timer <= 0.0:
+			_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
+
+	var desired_pos := _cam_target_pos
+	if _cam_mode == "idle":
+		desired_pos += Vector3(sin(_elapsed * 0.45) * 0.9, sin(_elapsed * 0.3) * 0.25, cos(_elapsed * 0.4) * 0.5)
+
+	camera.position = camera.position.lerp(desired_pos, clampf(delta * 4.2, 0.0, 1.0))
+	camera.look_at(_cam_target_look, Vector3.UP)
+
+
+func _on_vfx_flash(color: Color, duration: float) -> void:
+	screen_flash.emit(color, duration)
+
+
+func _play_sfx(res_path: String) -> void:
+	if sfx_player == null or not ResourceLoader.exists(res_path):
+		return
+	var stream := ResourceLoader.load(res_path)
+	if stream is AudioStream:
+		sfx_player.stream = stream
+		sfx_player.play()
+
+
+func _play_bgm_for_context(context: Dictionary) -> void:
+	if bgm_player == null:
+		return
+	var kind := str(context.get("kind", "wild"))
+	var path := "res://assets/audio/bgm_battle_gym.wav" if (kind == "gym" or kind == "champion" or kind == "rival") else "res://assets/audio/bgm_battle_wild.wav"
+	if not ResourceLoader.exists(path):
+		return
+	var stream := ResourceLoader.load(path)
+	if stream is AudioStream:
+		bgm_player.stream = stream
+		bgm_player.play()
