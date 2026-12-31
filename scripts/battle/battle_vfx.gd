@@ -71,7 +71,25 @@ func _spawn_burst_particles(pos: Vector3, color: Color, amount: int = 24, speed:
 
 	var tw := create_tween()
 	tw.tween_interval(lifetime + 0.35)
-	tw.tween_callback(p.queue_free)
+	tw.tween_callback(func():
+		if is_instance_valid(p):
+			p.queue_free()
+	)
+
+
+func _exit_tree() -> void:
+	cleanup_all()
+
+
+func cleanup_all() -> void:
+	for key in _dynamax_halos.keys():
+		var halo: Variant = _dynamax_halos[key]
+		if is_instance_valid(halo):
+			halo.queue_free()
+	_dynamax_halos.clear()
+	for child in get_children():
+		if is_instance_valid(child):
+			child.queue_free()
 
 
 func play_mega_evolution(target_node: Node3D, accent_color: Color = Color(1.0, 0.85, 0.25), target_scale: float = 1.18) -> void:
@@ -147,24 +165,28 @@ func play_z_move(attacker_node: Node3D, defender_node: Node3D, move_type: String
 	cyl.bottom_radius = 0.52
 	cyl.height = dist
 	beam.mesh = cyl
-	var beam_mat := _make_emissive_mat(color, 4.5, 0.92)
+	var beam_mat := _make_emissive_mat(color, 2.2, 0.92)
 	beam.material_override = beam_mat
 	beam.position = start_pos.lerp(end_pos, 0.5)
-	beam.look_at(end_pos, Vector3.UP)
+	add_child(beam)
+	if diff.length_squared() > 0.001 and absf(diff.normalized().dot(Vector3.UP)) < 0.99:
+		beam.look_at(end_pos, Vector3.UP)
 	beam.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 	beam.scale = Vector3(0.05, 1.0, 0.05)
-	add_child(beam)
 
 	var b_tw := create_tween()
 	b_tw.tween_property(beam, "scale", Vector3(1.5, 1.0, 1.5), 0.14).set_ease(Tween.EASE_OUT)
 	b_tw.tween_interval(0.28)
 	b_tw.tween_property(beam, "scale", Vector3(0.01, 1.0, 0.01), 0.22)
-	b_tw.tween_callback(beam.queue_free)
+	b_tw.tween_callback(func():
+		if is_instance_valid(beam):
+			beam.queue_free()
+	)
 
 	# Massive impact burst & double shockwave at target
 	_spawn_ring(defender_node.global_position, color, 0.6, 5.8, 0.72, 0.2)
 	_spawn_ring(defender_node.global_position, Color.WHITE, 0.4, 3.8, 0.5, 0.9)
-	_spawn_burst_particles(end_pos, color, 42, 9.5, 0.85)
+	_spawn_burst_particles(end_pos, color, 32, 9.5, 0.85)
 
 
 func play_dynamax(target_node: Node3D, side_key: String, is_gmax: bool = false, tint_color: Color = Color(0.93, 0.28, 0.60), target_scale: float = 2.8) -> void:
@@ -319,7 +341,12 @@ func play_capture_orb(
 	if caught:
 		tw.tween_callback(func():
 			_spawn_ring(land_pos, Color(1.0, 0.85, 0.2), 0.3, 3.6, 0.6, 0.08)
-			_spawn_burst_particles(land_pos + Vector3(0, 0.3, 0), Color(1.0, 0.88, 0.25), 34, 6.0, 0.85)
+			_spawn_burst_particles(land_pos + Vector3(0, 0.3, 0), Color(1.0, 0.88, 0.25), 32, 6.0, 0.85)
+		)
+		tw.tween_interval(0.9)
+		tw.tween_callback(func():
+			if is_instance_valid(orb_root):
+				orb_root.queue_free()
 		)
 	else:
 		tw.tween_callback(func():
@@ -327,7 +354,8 @@ func play_capture_orb(
 			if is_instance_valid(target_node):
 				var pop := create_tween()
 				pop.tween_property(target_node, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK)
-			orb_root.queue_free()
+			if is_instance_valid(orb_root):
+				orb_root.queue_free()
 		)
 
 

@@ -479,9 +479,18 @@ func _render_bag_tab() -> void:
 		)
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 12)
+		if str(def.get("category", "")) == "orb":
+			var orb_tex := CreatrezUITheme.load_art("icon_bag_orb")
+			if orb_tex != null:
+				var orb_icon := TextureRect.new()
+				orb_icon.texture = orb_tex
+				orb_icon.custom_minimum_size = Vector2(28, 28)
+				orb_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				orb_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				hb.add_child(orb_icon)
 		var name_l := Label.new()
 		name_l.text = str(def.get("name", item_id))
-		name_l.custom_minimum_size = Vector2(200, 0)
+		name_l.custom_minimum_size = Vector2(180, 0)
 		name_l.add_theme_font_size_override("font_size", 15)
 		name_l.add_theme_color_override("font_color", Color.WHITE)
 		hb.add_child(name_l)
@@ -638,6 +647,62 @@ func _render_badges_tab() -> void:
 		card.add_child(cvb)
 		bgrid.add_child(card)
 	vb.add_child(bgrid)
+
+	# Gimmick Gear Icons (Mega Watch, Z-Power Ring, Dynamax Band)
+	var ghdr := Label.new()
+	ghdr.text = "STADIUM GEAR"
+	ghdr.add_theme_font_size_override("font_size", 13)
+	ghdr.add_theme_color_override("font_color", CreatrezUITheme.ACCENT_CYAN)
+	vb.add_child(ghdr)
+
+	var ggrid := HBoxContainer.new()
+	ggrid.add_theme_constant_override("separation", 12)
+	var gdefs := [
+		["mega_ring", "icon_mega_watch", "Mega Watch", "Gym 1 (Verdant)", CreatrezUITheme.ACCENT_CYAN],
+		["z_ring", "icon_z_ring", "Z-Power Ring", "Gym 3 (Maelstrom)", CreatrezUITheme.ACCENT_GOLD],
+		["dynamax_band", "icon_dynamax_band", "Dynamax Band", "Dynamax Den", CreatrezUITheme.ACCENT_DYNAMAX],
+	]
+	for gd in gdefs:
+		var unlocked: bool = GameState.has_gimmick(str(gd[0]))
+		var gcol: Color = gd[4]
+		var gcard := PanelContainer.new()
+		gcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gcard.add_theme_stylebox_override(
+			"panel",
+			CreatrezUITheme.make_panel_style(
+				Color(gcol.r * 0.16, gcol.g * 0.16, gcol.b * 0.16, 0.92) if unlocked else Color(0.06, 0.09, 0.17, 0.78),
+				gcol if unlocked else CreatrezUITheme.BORDER_SUBTLE,
+				0.08, 4, 10, 0.3, 12, 8
+			)
+		)
+		var ghb := HBoxContainer.new()
+		ghb.add_theme_constant_override("separation", 12)
+		ghb.alignment = BoxContainer.ALIGNMENT_CENTER
+		var gtex := CreatrezUITheme.load_art(str(gd[1]))
+		if gtex != null:
+			var gicon := TextureRect.new()
+			gicon.texture = gtex
+			gicon.custom_minimum_size = Vector2(46, 46)
+			gicon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			gicon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			gicon.modulate = Color.WHITE if unlocked else Color(0.28, 0.33, 0.42, 0.48)
+			ghb.add_child(gicon)
+		var gvb := VBoxContainer.new()
+		gvb.alignment = BoxContainer.ALIGNMENT_CENTER
+		var gname := Label.new()
+		gname.text = str(gd[2])
+		gname.add_theme_font_size_override("font_size", 14)
+		gname.add_theme_color_override("font_color", gcol.lightened(0.25) if unlocked else CreatrezUITheme.TEXT_MUTED)
+		gvb.add_child(gname)
+		var gstat := Label.new()
+		gstat.text = "UNLOCKED" if unlocked else ("Locked • %s" % str(gd[3]))
+		gstat.add_theme_font_size_override("font_size", 11)
+		gstat.add_theme_color_override("font_color", CreatrezUITheme.ACCENT_EMERALD if unlocked else CreatrezUITheme.TEXT_DIM)
+		gvb.add_child(gstat)
+		ghb.add_child(gvb)
+		gcard.add_child(ghb)
+		ggrid.add_child(gcard)
+	vb.add_child(ggrid)
 
 	var qhdr := Label.new()
 	qhdr.text = "CAMPAIGN PROGRESS"

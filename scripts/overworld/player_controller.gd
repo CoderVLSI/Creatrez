@@ -24,6 +24,7 @@ var _walk_phase: float = 0.0
 var _step_distance: float = 0.0
 var _current_interactable: Node = null
 var _last_prompt: String = ""
+var _interact_scan_timer: float = 0.0
 
 var _visual_root: Node3D
 var _left_leg: Node3D

@@ -299,24 +299,40 @@ func _refresh_gimmicks() -> void:
 	for c in _gimmicks_row.get_children():
 		c.queue_free()
 	var defs := [
-		["mega_ring", "MEGA", CreatrezUITheme.ACCENT_CYAN],
-		["z_ring", "Z", CreatrezUITheme.ACCENT_GOLD],
-		["dynamax_band", "DMAX", CreatrezUITheme.ACCENT_DYNAMAX],
+		["mega_ring", "icon_mega_watch", "Mega Watch — Unlocks after Gym 1", CreatrezUITheme.ACCENT_CYAN],
+		["z_ring", "icon_z_ring", "Z-Power Ring — Unlocks after Gym 3", CreatrezUITheme.ACCENT_GOLD],
+		["dynamax_band", "icon_dynamax_band", "Dynamax Band — Unlocks at Dynamax Den", CreatrezUITheme.ACCENT_DYNAMAX],
 	]
 	for d in defs:
-		if GameState.has_gimmick(str(d[0])):
-			var chip := PanelContainer.new()
-			var col: Color = d[2]
-			chip.add_theme_stylebox_override(
-				"panel",
-				CreatrezUITheme.make_panel_style(Color(col.r, col.g, col.b, 0.25), col, 0.14, 2, 6, 0.2, 6, 2)
+		var gid := str(d[0])
+		var unlocked := GameState.has_gimmick(gid)
+		var col: Color = d[3]
+		var chip := PanelContainer.new()
+		chip.tooltip_text = ("%s (Unlocked!)" % str(d[2]).split("—")[0].strip_edges()) if unlocked else str(d[2])
+		chip.add_theme_stylebox_override(
+			"panel",
+			CreatrezUITheme.make_panel_style(
+				Color(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.9) if unlocked else Color(0.08, 0.11, 0.18, 0.72),
+				col if unlocked else Color(0.25, 0.30, 0.38, 0.65),
+				0.10, 2, 8, 0.25, 4, 3
 			)
+		)
+		var tex := CreatrezUITheme.load_art(str(d[1]))
+		if tex != null:
+			var icon := TextureRect.new()
+			icon.texture = tex
+			icon.custom_minimum_size = Vector2(24, 24)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.modulate = Color.WHITE if unlocked else Color(0.25, 0.30, 0.38, 0.45)
+			chip.add_child(icon)
+		else:
 			var lbl := Label.new()
-			lbl.text = str(d[1])
+			lbl.text = gid.substr(0, 1).to_upper()
 			lbl.add_theme_font_size_override("font_size", 10)
-			lbl.add_theme_color_override("font_color", col.lightened(0.25))
+			lbl.add_theme_color_override("font_color", col.lightened(0.25) if unlocked else CreatrezUITheme.TEXT_DIM)
 			chip.add_child(lbl)
-			_gimmicks_row.add_child(chip)
+		_gimmicks_row.add_child(chip)
 
 
 func _refresh_quest() -> void:

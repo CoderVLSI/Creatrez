@@ -51,6 +51,21 @@ func _ready() -> void:
 	EventBus.zone_changed.connect(_on_zone_changed)
 
 
+func _exit_tree() -> void:
+	if EventBus.npc_interacted.is_connected(_on_npc_interacted):
+		EventBus.npc_interacted.disconnect(_on_npc_interacted)
+	if EventBus.starter_chosen.is_connected(_on_starter_chosen):
+		EventBus.starter_chosen.disconnect(_on_starter_chosen)
+	if EventBus.battle_ended.is_connected(_on_battle_ended):
+		EventBus.battle_ended.disconnect(_on_battle_ended)
+	if EventBus.dialogue_ended.is_connected(_on_dialogue_ended):
+		EventBus.dialogue_ended.disconnect(_on_dialogue_ended)
+	if EventBus.choice_selected.is_connected(_on_choice_selected):
+		EventBus.choice_selected.disconnect(_on_choice_selected)
+	if EventBus.zone_changed.is_connected(_on_zone_changed):
+		EventBus.zone_changed.disconnect(_on_zone_changed)
+
+
 func start_new_campaign() -> void:
 	GameState.reset_new_game(GameState.player_name)
 	current_node_id = ""
@@ -128,7 +143,7 @@ func is_zone_unlocked(zone_id: String) -> bool:
 
 
 func play_story_node(node_id: String) -> void:
-	if node_id.is_empty():
+	if node_id.is_empty() or not is_instance_valid(self) or not is_inside_tree():
 		return
 	var node := get_story_node(node_id)
 	if node.is_empty():

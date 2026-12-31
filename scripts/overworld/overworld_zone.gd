@@ -4,10 +4,13 @@ extends Node3D
 ## when available, with stylized procedural PBR fallback geometry, lighting, sky,
 ## NPC trainers, heal beacons, signposts, tall grass, roaming wild creatures, and portals.
 
+static var _glb_cache: Dictionary = {}
+
 var zone_id: String = "oakhaven_village"
 var zone_display_name: String = "Oakhaven Village"
 var spawn_points: Dictionary = {"default": Vector3(0.0, 0.5, 8.0)}
 var roaming_creatures: Array[Dictionary] = []
+var floating_props: Array[Node3D] = []
 var grass_patches: Array[AABB] = []
 var has_wild_encounters: bool = false
 var encounter_zone_id: String = ""
@@ -19,6 +22,7 @@ func build_zone(target_zone_id: String) -> void:
 	zone_id = target_zone_id
 	spawn_points = {"default": Vector3(0.0, 0.5, 8.0)}
 	roaming_creatures.clear()
+	floating_props.clear()
 	grass_patches.clear()
 	has_wild_encounters = false
 	encounter_zone_id = target_zone_id
@@ -117,6 +121,7 @@ func _build_player_house() -> void:
 	bedside_light.light_color = Color("#FDE68A")
 	bedside_light.light_energy = 1.65
 	bedside_light.omni_range = 7.0
+	bedside_light.shadow_enabled = false
 	bedside_light.position = Vector3(-2.3, 1.75, -4.2)
 	add_child(bedside_light)
 
@@ -125,6 +130,7 @@ func _build_player_house() -> void:
 	ceiling_light.light_color = Color("#FFF7ED")
 	ceiling_light.light_energy = 1.4
 	ceiling_light.omni_range = 14.0
+	ceiling_light.shadow_enabled = false
 	ceiling_light.position = Vector3(0.0, 3.8, 0.0)
 	add_child(ceiling_light)
 
@@ -155,7 +161,7 @@ func _build_player_house() -> void:
 	# Professor Alder waiting right in the bedroom to greet the player!
 	_add_npc("prof_alder", "Prof. Alder", Vector3(0.8, 0.0, 0.5), Color("#10B981"), Color("#FBBF24"), "Talk to Professor Alder [E]")
 	var prof_marker := _add_torus(1.25, 0.08, Vector3(0.8, 0.06, 0.5), Color("#FBBF24"), 0.25, 0.2, true, Color("#FBBF24"), 1.6)
-	prof_marker.add_to_group("floating_prop")
+	floating_props.append(prof_marker)
 
 	# Door Portal leading outside to Oakhaven Village
 	_add_portal(Vector3(0.0, 0.0, 4.9), "oakhaven_village", "from_house", "Oakhaven Village", Color("#10B981"))
@@ -371,8 +377,9 @@ func _build_dynamax_den() -> void:
 
 	var spot := OmniLight3D.new()
 	spot.light_color = Color("#EC4899")
-	spot.light_energy = 5.0
+	spot.light_energy = 3.2
 	spot.omni_range = 24.0
+	spot.shadow_enabled = false
 	spot.position = Vector3(0.0, 3.5, -2.0)
 	add_child(spot)
 
@@ -488,11 +495,11 @@ func _build_eclipse_sanctum() -> void:
 	var boss_anchor := Node3D.new()
 	boss_anchor.name = "EclipseSovereignStatue"
 	boss_anchor.position = Vector3(0.0, 2.2, -8.5)
-	boss_anchor.add_to_group("floating_prop")
+	floating_props.append(boss_anchor)
 	add_child(boss_anchor)
 	if not _try_spawn_glb_child(boss_anchor, "res://assets/models/eclipsesovereign.glb", Vector3.ZERO, 2.2):
 		var boss_orb := _add_sphere(2.1, Vector3(0.0, 6.2, -7.5), Color("#581C87"), 0.2, 0.4, true, Color("#F43F5E"), 2.8)
-		boss_orb.add_to_group("floating_prop")
+		floating_props.append(boss_orb)
 
 	_add_npc("chairman_malakor", "Chairman Malakor", Vector3(0.0, 0.0, -4.5), Color("#9333EA"), Color("#F43F5E"), "Confront Chairman Malakor [E]")
 	_add_heal_beacon(Vector3(8.5, 0.0, 10.5))
@@ -864,11 +871,15 @@ func _try_spawn_glb(path: String, pos: Vector3, scale_val: float) -> bool:
 
 
 func _try_spawn_glb_child(parent: Node, path: String, pos: Vector3, scale_val: float) -> bool:
-	if not ResourceLoader.exists(path):
-		return false
-	var packed := load(path)
+	var packed: Variant = _glb_cache.get(path, null)
+	if packed == null:
+		if not ResourceLoader.exists(path):
+			_glb_cache[path] = false
+			return false
+		packed = load(path)
+		_glb_cache[path] = packed if packed is PackedScene else false
 	if packed is PackedScene:
-		var inst: Node = packed.instantiate()
+		var inst: Node = (packed as PackedScene).instantiate()
 		if inst is Node3D:
 			(inst as Node3D).position = pos
 			(inst as Node3D).scale = Vector3.ONE * scale_val

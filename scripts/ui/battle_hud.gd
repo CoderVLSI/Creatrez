@@ -51,10 +51,13 @@ var _drawer_title: Label
 var _drawer_list: VBoxContainer
 var _gimmick_banner: Control
 var _gimmick_banner_bg: PanelContainer
+var _gimmick_banner_icon: TextureRect
 var _gimmick_banner_title: Label
 var _gimmick_banner_sub: Label
 var _banner_tween: Tween
 var _popup_layer: Control
+var _enemy_portrait_holder: Control
+var _player_portrait_holder: Control
 
 var _enemy_creature: Dictionary = {}
 var _player_creature: Dictionary = {}
@@ -304,23 +307,33 @@ func show_gimmick_banner(gimmick_id: String, title_text: String = "", subtitle_t
 	var accent := CreatrezUITheme.ACCENT_CYAN
 	var default_title := "POWER UNLEASHED!"
 	var default_sub := ""
+	var icon_name := ""
 	match key:
 		"mega", "mega_evolution":
 			accent = CreatrezUITheme.ACCENT_CYAN
-			default_title = "◈  MEGA EVOLUTION!"
+			default_title = "MEGA EVOLUTION!"
 			default_sub = "BOND RESONANCE MAXIMUM"
+			icon_name = "icon_mega_watch"
 		"z_move", "zpower":
 			accent = CreatrezUITheme.ACCENT_GOLD
-			default_title = "⚡  Z-POWER UNLEASHED!"
+			default_title = "Z-POWER UNLEASHED!"
 			default_sub = "FULL-FORCE STRIKE"
+			icon_name = "icon_z_ring"
 		"dynamax":
 			accent = CreatrezUITheme.ACCENT_DYNAMAX
-			default_title = "★  DYNAMAX!"
+			default_title = "DYNAMAX!"
 			default_sub = "3 TURNS OF COLOSSAL POWER"
+			icon_name = "icon_dynamax_band"
 		"gigantamax", "gmax":
 			accent = CreatrezUITheme.ACCENT_CORAL
-			default_title = "★  GIGANTAMAX!"
+			default_title = "GIGANTAMAX!"
 			default_sub = "APEX STADIUM PHENOMENON"
+			icon_name = "icon_dynamax_band"
+
+	if _gimmick_banner_icon != null:
+		var itex := CreatrezUITheme.load_art(icon_name) if not icon_name.is_empty() else null
+		_gimmick_banner_icon.texture = itex
+		_gimmick_banner_icon.visible = (itex != null)
 
 	_gimmick_banner_bg.add_theme_stylebox_override(
 		"panel",
@@ -449,23 +462,29 @@ func _build_ui() -> void:
 	center_vb.add_child(gimmick_row)
 
 	_btn_mega = Button.new()
-	_btn_mega.text = "◈  MEGA"
+	_btn_mega.text = "MEGA"
 	_btn_mega.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_mega.custom_minimum_size = Vector2(0, 34)
+	_btn_mega.custom_minimum_size = Vector2(0, 38)
+	_btn_mega.expand_icon = true
+	_btn_mega.add_theme_constant_override("icon_max_width", 26)
 	_btn_mega.pressed.connect(func(): _toggle_gimmick("mega"))
 	gimmick_row.add_child(_btn_mega)
 
 	_btn_zmove = Button.new()
-	_btn_zmove.text = "⚡  Z-MOVE"
+	_btn_zmove.text = "Z-MOVE"
 	_btn_zmove.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_zmove.custom_minimum_size = Vector2(0, 34)
+	_btn_zmove.custom_minimum_size = Vector2(0, 38)
+	_btn_zmove.expand_icon = true
+	_btn_zmove.add_theme_constant_override("icon_max_width", 26)
 	_btn_zmove.pressed.connect(func(): _toggle_gimmick("z_move"))
 	gimmick_row.add_child(_btn_zmove)
 
 	_btn_dynamax = Button.new()
-	_btn_dynamax.text = "★  DYNAMAX"
+	_btn_dynamax.text = "DYNAMAX"
 	_btn_dynamax.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_btn_dynamax.custom_minimum_size = Vector2(0, 34)
+	_btn_dynamax.custom_minimum_size = Vector2(0, 38)
+	_btn_dynamax.expand_icon = true
+	_btn_dynamax.add_theme_constant_override("icon_max_width", 26)
 	_btn_dynamax.pressed.connect(func(): _toggle_gimmick("dynamax"))
 	gimmick_row.add_child(_btn_dynamax)
 
@@ -496,7 +515,12 @@ func _build_ui() -> void:
 	dock_hb.add_child(act_vb)
 
 	_btn_bag = Button.new()
-	_btn_bag.text = "BAG / ORBS"
+	_btn_bag.text = "BAG"
+	var bag_icon := CreatrezUITheme.load_art("icon_bag_orb")
+	if bag_icon != null:
+		_btn_bag.icon = bag_icon
+		_btn_bag.expand_icon = true
+		_btn_bag.add_theme_constant_override("icon_max_width", 26)
 	_btn_bag.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	CreatrezUITheme.style_button(_btn_bag, CreatrezUITheme.ACCENT_GOLD, Color("#0f172a"), 0.10, 14)
 	_btn_bag.pressed.connect(_open_bag_drawer)
@@ -571,7 +595,16 @@ func _build_ui() -> void:
 	_gimmick_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_gimmick_banner.visible = false
 	_gimmick_banner_bg = PanelContainer.new()
-	_gimmick_banner_bg.custom_minimum_size = Vector2(680, 96)
+	_gimmick_banner_bg.custom_minimum_size = Vector2(680, 102)
+	var bhb := HBoxContainer.new()
+	bhb.alignment = BoxContainer.ALIGNMENT_CENTER
+	bhb.add_theme_constant_override("separation", 20)
+	_gimmick_banner_icon = TextureRect.new()
+	_gimmick_banner_icon.custom_minimum_size = Vector2(68, 68)
+	_gimmick_banner_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_gimmick_banner_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_gimmick_banner_icon.visible = false
+	bhb.add_child(_gimmick_banner_icon)
 	var bvb := VBoxContainer.new()
 	bvb.alignment = BoxContainer.ALIGNMENT_CENTER
 	_gimmick_banner_title = Label.new()
@@ -585,24 +618,36 @@ func _build_ui() -> void:
 	_gimmick_banner_sub.add_theme_font_size_override("font_size", 14)
 	_gimmick_banner_sub.add_theme_color_override("font_color", Color.WHITE)
 	bvb.add_child(_gimmick_banner_sub)
-	_gimmick_banner_bg.add_child(bvb)
+	bhb.add_child(bvb)
+	_gimmick_banner_bg.add_child(bhb)
 	_gimmick_banner.add_child(_gimmick_banner_bg)
 	add_child(_gimmick_banner)
 
 
 func _build_hp_plate(is_enemy: bool) -> PanelContainer:
 	var plate := PanelContainer.new()
-	plate.custom_minimum_size = Vector2(360, 94)
+	plate.custom_minimum_size = Vector2(368, 94)
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var accent := CreatrezUITheme.ACCENT_CORAL if is_enemy else CreatrezUITheme.ACCENT_CYAN
 	var skew := 0.10 if is_enemy else -0.10
 	plate.add_theme_stylebox_override(
 		"panel",
-		CreatrezUITheme.make_panel_style(Color(0.05, 0.08, 0.16, 0.90), accent, skew, 5, 12, 0.45, 16, 10)
+		CreatrezUITheme.make_panel_style(Color(0.05, 0.08, 0.16, 0.90), accent, skew, 5, 12, 0.45, 12, 8)
 	)
+	var outer_hb := HBoxContainer.new()
+	outer_hb.add_theme_constant_override("separation", 10)
+	outer_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	plate.add_child(outer_hb)
+
+	var portrait_holder := HBoxContainer.new()
+	portrait_holder.custom_minimum_size = Vector2(54, 54)
+	portrait_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	outer_hb.add_child(portrait_holder)
+
 	var vb := VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 5)
-	plate.add_child(vb)
+	outer_hb.add_child(vb)
 
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
@@ -654,6 +699,7 @@ func _build_hp_plate(is_enemy: bool) -> PanelContainer:
 	vb.add_child(bot)
 
 	if is_enemy:
+		_enemy_portrait_holder = portrait_holder
 		_enemy_name = name_lbl
 		_enemy_level = lv_lbl
 		_enemy_types_row = types_row
@@ -661,6 +707,7 @@ func _build_hp_plate(is_enemy: bool) -> PanelContainer:
 		_enemy_hp_bar = bar
 		_enemy_gimmick_row = gimmick_row
 	else:
+		_player_portrait_holder = portrait_holder
 		_player_name = name_lbl
 		_player_level = lv_lbl
 		_player_types_row = types_row
@@ -673,11 +720,19 @@ func _build_hp_plate(is_enemy: bool) -> PanelContainer:
 
 
 func _refresh_plate(is_enemy: bool, creature: Dictionary) -> void:
+	var portrait_holder := _enemy_portrait_holder if is_enemy else _player_portrait_holder
 	var name_lbl := _enemy_name if is_enemy else _player_name
 	var lv_lbl := _enemy_level if is_enemy else _player_level
 	var types_row := _enemy_types_row if is_enemy else _player_types_row
 	var status_holder := _enemy_status_holder if is_enemy else _player_status_holder
 	var gimmick_row := _enemy_gimmick_row if is_enemy else _player_gimmick_row
+
+	if portrait_holder != null:
+		for c in portrait_holder.get_children():
+			c.queue_free()
+		var sp_id := str(creature.get("species_id", ""))
+		if not sp_id.is_empty():
+			portrait_holder.add_child(CreatrezUITheme.create_portrait_widget(sp_id, Vector2(54, 54)))
 
 	name_lbl.text = CreatrezUITheme.get_creature_display_name(creature)
 	lv_lbl.text = "Lv.%d" % int(creature.get("level", 1))
@@ -755,9 +810,9 @@ func _toggle_gimmick(kind: String) -> void:
 
 
 func _refresh_gimmick_buttons() -> void:
-	_style_gimmick_btn(_btn_mega, _can_mega, _use_mega, CreatrezUITheme.ACCENT_CYAN, "◈  MEGA")
-	_style_gimmick_btn(_btn_zmove, _can_z_move, _use_z_move, CreatrezUITheme.ACCENT_GOLD, "⚡  Z-MOVE")
-	_style_gimmick_btn(_btn_dynamax, _can_dynamax, _use_dynamax, CreatrezUITheme.ACCENT_DYNAMAX, "★  DYNAMAX")
+	_style_gimmick_btn(_btn_mega, _can_mega, _use_mega, CreatrezUITheme.ACCENT_CYAN, "MEGA", "icon_mega_watch")
+	_style_gimmick_btn(_btn_zmove, _can_z_move, _use_z_move, CreatrezUITheme.ACCENT_GOLD, "Z-MOVE", "icon_z_ring")
+	_style_gimmick_btn(_btn_dynamax, _can_dynamax, _use_dynamax, CreatrezUITheme.ACCENT_DYNAMAX, "DYNAMAX", "icon_dynamax_band")
 
 
 func _style_move_button(btn: Button, type_col: Color) -> void:
@@ -775,25 +830,35 @@ func _style_move_button(btn: Button, type_col: Color) -> void:
 	btn.add_theme_constant_override("outline_size", 3)
 
 
-func _style_gimmick_btn(btn: Button, available: bool, active: bool, accent: Color, base_label: String) -> void:
+func _style_gimmick_btn(btn: Button, available: bool, active: bool, accent: Color, base_label: String, icon_name: String = "") -> void:
 	btn.disabled = (not available) or (not _actions_enabled)
+	var itex := CreatrezUITheme.load_art(icon_name) if not icon_name.is_empty() else null
+	if itex != null:
+		btn.icon = itex
+		btn.expand_icon = true
+		btn.add_theme_constant_override("icon_max_width", 26)
 	if not available:
-		btn.text = "🔒 %s" % base_label
-		btn.tooltip_text = "LOCKED — progress further in the story to unlock this power."
+		btn.text = base_label
+		btn.tooltip_text = "LOCKED — progress further in the story to unlock %s." % base_label
 		var locked_bg := Color("#1E293B")
 		var locked_border := Color("#334155")
 		CreatrezUITheme.style_button(btn, locked_border, locked_bg, 0.12, 12)
 		btn.add_theme_color_override("font_color", Color("#64748B"))
 		btn.add_theme_color_override("font_disabled_color", Color("#64748B"))
+		btn.add_theme_color_override("icon_disabled_color", Color(0.32, 0.37, 0.45, 0.45))
 		btn.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.6))
 		btn.add_theme_constant_override("outline_size", 2)
 		return
 
-	btn.text = ("%s  [ON]" % base_label) if active else base_label
+	btn.text = ("%s [ON]" % base_label) if active else base_label
 	btn.tooltip_text = "Click to toggle %s for this turn!" % base_label
 	var bg := accent if active else Color(accent.r * 0.22, accent.g * 0.22, accent.b * 0.22, 0.95)
 	var border := Color.WHITE if active else accent.lightened(0.15)
 	CreatrezUITheme.style_button(btn, border, bg, 0.12, 12)
+	btn.add_theme_color_override("icon_normal_color", Color.WHITE)
+	btn.add_theme_color_override("icon_hover_color", Color.WHITE)
+	btn.add_theme_color_override("icon_pressed_color", Color.WHITE)
+	btn.add_theme_color_override("icon_disabled_color", Color(0.85, 0.88, 0.92, 0.7))
 	if active:
 		btn.add_theme_color_override("font_color", Color("#0F172A"))
 		btn.add_theme_color_override("font_outline_color", Color(1.0, 1.0, 1.0, 0.3))

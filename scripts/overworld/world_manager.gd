@@ -32,11 +32,37 @@ var is_active: bool = true
 var _encounter_cooldown: float = 0.0
 var _grass_step_chance: float = 0.22
 var _float_time: float = 0.0
+var _is_loading_zone: bool = false
+var _in_battle: bool = false
 
 
 func _ready() -> void:
 	_ensure_player()
-	EventBus.zone_change_requested.connect(_on_zone_change_requested)
+	if not EventBus.zone_change_requested.is_connected(_on_zone_change_requested):
+		EventBus.zone_change_requested.connect(_on_zone_change_requested)
+	if not EventBus.battle_requested.is_connected(_on_battle_started_guard):
+		EventBus.battle_requested.connect(_on_battle_started_guard)
+	if not EventBus.battle_ended.is_connected(_on_battle_ended_guard):
+		EventBus.battle_ended.connect(_on_battle_ended_guard)
+
+
+func _exit_tree() -> void:
+	if EventBus.zone_change_requested.is_connected(_on_zone_change_requested):
+		EventBus.zone_change_requested.disconnect(_on_zone_change_requested)
+	if EventBus.battle_requested.is_connected(_on_battle_started_guard):
+		EventBus.battle_requested.disconnect(_on_battle_started_guard)
+	if EventBus.battle_ended.is_connected(_on_battle_ended_guard):
+		EventBus.battle_ended.disconnect(_on_battle_ended_guard)
+	current_zone = null
+
+
+func _on_battle_started_guard(_ctx: Dictionary) -> void:
+	_in_battle = true
+
+
+func _on_battle_ended_guard(_res: Dictionary) -> void:
+	_in_battle = false
+	_encounter_cooldown = 2.5
 
 
 func _ensure_player() -> void:
@@ -70,6 +96,9 @@ func set_controls_enabled(enabled: bool) -> void:
 
 
 func load_zone(raw_zone_id: String, spawn_point: String = "default") -> void:
+	if _is_loading_zone or not is_instance_valid(self) or not is_inside_tree():
+		return
+	_is_loading_zone = true
 	var zone_id := str(ZONE_ALIASES.get(raw_zone_id, raw_zone_id))
 	_ensure_player()
 
@@ -93,24 +122,24 @@ func load_zone(raw_zone_id: String, spawn_point: String = "default") -> void:
 		player.set_facing_yaw(GameState.player_facing_yaw)
 
 	_encounter_cooldown = 2.0
+	_is_loading_zone = false
 	GameState.set_active_zone(zone_id, spawn_pos)
 	zone_banner_requested.emit(zone.zone_display_name)
 	EventBus.hud_message.emit(zone.zone_display_name, 2.2)
 
 
 func _process(delta: float) -> void:
-	if not is_active or current_zone == null:
+	if not is_active or current_zone == null or not is_instance_valid(current_zone):
 		return
 
 	_float_time += delta
 	if _encounter_cooldown > 0.0:
 		_encounter_cooldown = maxf(0.0, _encounter_cooldown - delta)
 
-	# Animate floating props (heal orbs, Eclipse Sovereign silhouette)
-	for prop in get_tree().get_nodes_in_group("floating_prop"):
+	# Animate cached floating props directly (no per-frame scene tree group scan)
+	for prop in current_zone.floating_props:
 		if prop is Node3D and is_instance_valid(prop):
-			var p3 := prop as Node3D
-			p3.rotation.y += delta * 1.1
+			(prop as Node3D).rotation.y += delta * 1.1
 
 	# Update roaming wild creatures
 	for entry in current_zone.roaming_creatures:
@@ -151,7 +180,7 @@ func _on_player_prompt_changed(prompt_text: String) -> void:
 
 
 func _on_player_interacted(interactable: Node) -> void:
-	if not is_active or interactable == null:
+	if not is_active or _in_battle or _is_loading_zone or interactable == null or not is_instance_valid(interactable):
 		return
 	var i_type := str(interactable.get_meta("interactable_type", ""))
 	match i_type:
@@ -179,6 +208,7 @@ func _on_player_interacted(interactable: Node) -> void:
 			if GameState.party.is_empty():
 				EventBus.hud_message.emit("Choose your first partner in Oakhaven first!", 2.5)
 				return
+			_in_battle = true
 			var sp_id := str(interactable.get_meta("species_id", "voltpip"))
 			var lv := int(interactable.get_meta("level", 10))
 			wild_battle_requested.emit(sp_id, lv, current_zone.zone_id, {})
@@ -188,7 +218,7 @@ func _on_player_interacted(interactable: Node) -> void:
 
 
 func _on_player_step_taken(world_pos: Vector3) -> void:
-	if not is_active or current_zone == null:
+	if not is_active or _in_battle or _is_loading_zone or current_zone == null:
 		return
 	if not current_zone.has_wild_encounters:
 		return
@@ -202,6 +232,7 @@ func _on_player_step_taken(world_pos: Vector3) -> void:
 		_encounter_cooldown = 4.5
 		var enc := _DataRegistry.roll_wild_encounter(current_zone.encounter_zone_id)
 		if not enc.is_empty():
+			_in_battle = true
 			var sp_id := str(enc.get("species_id", "voltpip"))
 			var lv := int(enc.get("level", 5))
 			var overrides: Dictionary = {}

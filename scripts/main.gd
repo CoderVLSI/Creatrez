@@ -29,6 +29,8 @@ var _world = null
 var _story = null
 var _battle_instance: Node = null
 var _battle_hud: Control = null
+var _battle_ending: bool = false
+var _scene_cache: Dictionary = {}
 
 var _ui_layer: CanvasLayer = null
 var _title_ui: Control = null
@@ -46,6 +48,18 @@ func _ready() -> void:
 	_setup_ui_layer()
 	_connect_events()
 	_enter_title_mode()
+
+
+func _exit_tree() -> void:
+	if EventBus.battle_requested.is_connected(_on_battle_requested):
+		EventBus.battle_requested.disconnect(_on_battle_requested)
+	if EventBus.battle_ended.is_connected(_on_battle_ended):
+		EventBus.battle_ended.disconnect(_on_battle_ended)
+	if EventBus.dialogue_requested.is_connected(_on_dialogue_requested):
+		EventBus.dialogue_requested.disconnect(_on_dialogue_requested)
+	if EventBus.dialogue_ended.is_connected(_on_dialogue_ended):
+		EventBus.dialogue_ended.disconnect(_on_dialogue_ended)
+	_clear_battle_scene()
 
 
 func _setup_story() -> void:
@@ -377,36 +391,36 @@ func _on_battle_requested(context: Dictionary) -> void:
 		_interact_banner.visible = false
 
 	_clear_battle_scene()
+	_battle_ending = false
 
-	if ResourceLoader.exists(BATTLE_SCENE_PATH):
-		var packed := load(BATTLE_SCENE_PATH)
-		if packed is PackedScene:
-			_battle_instance = packed.instantiate()
-			add_child(_battle_instance)
+	var packed: Variant = _get_cached_scene(BATTLE_SCENE_PATH)
+	if packed is PackedScene:
+		_battle_instance = (packed as PackedScene).instantiate()
+		add_child(_battle_instance)
 
-			# Instantiate BattleHUD overlay and wire signals to BattleScene
-			_battle_hud = _instantiate_control(BATTLE_HUD_SCENE_PATH)
-			if _battle_hud != null:
-				_battle_hud.name = "BattleHUD"
-				_ui_layer.add_child(_battle_hud)
-				_wire_battle_hud(_battle_instance, _battle_hud)
+		# Instantiate BattleHUD overlay and wire signals to BattleScene
+		_battle_hud = _instantiate_control(BATTLE_HUD_SCENE_PATH)
+		if _battle_hud != null:
+			_battle_hud.name = "BattleHUD"
+			_ui_layer.add_child(_battle_hud)
+			_wire_battle_hud(_battle_instance, _battle_hud)
 
-			if _battle_instance.has_signal("ui_state_updated"):
-				_battle_instance.connect("ui_state_updated", _on_battle_ui_state_updated)
-			if _battle_instance.has_signal("log_message"):
-				_battle_instance.connect("log_message", _on_battle_log_message)
-			if _battle_instance.has_signal("damage_popup"):
-				_battle_instance.connect("damage_popup", _on_battle_damage_popup)
-			if _battle_instance.has_signal("gimmick_banner"):
-				_battle_instance.connect("gimmick_banner", _on_battle_gimmick_banner)
-			if _battle_instance.has_signal("battle_finished"):
-				_battle_instance.connect("battle_finished", func(res: Dictionary): EventBus.battle_ended.emit(res))
+		if _battle_instance.has_signal("ui_state_updated") and not _battle_instance.is_connected("ui_state_updated", _on_battle_ui_state_updated):
+			_battle_instance.connect("ui_state_updated", _on_battle_ui_state_updated)
+		if _battle_instance.has_signal("log_message") and not _battle_instance.is_connected("log_message", _on_battle_log_message):
+			_battle_instance.connect("log_message", _on_battle_log_message)
+		if _battle_instance.has_signal("damage_popup") and not _battle_instance.is_connected("damage_popup", _on_battle_damage_popup):
+			_battle_instance.connect("damage_popup", _on_battle_damage_popup)
+		if _battle_instance.has_signal("gimmick_banner") and not _battle_instance.is_connected("gimmick_banner", _on_battle_gimmick_banner):
+			_battle_instance.connect("gimmick_banner", _on_battle_gimmick_banner)
+		if _battle_instance.has_signal("battle_finished") and not _battle_instance.is_connected("battle_finished", _on_battle_scene_finished):
+			_battle_instance.connect("battle_finished", _on_battle_scene_finished)
 
-			if _battle_instance.has_method("setup_battle"):
-				_battle_instance.call("setup_battle", context)
-			elif _battle_instance.has_method("start_battle"):
-				_battle_instance.call("start_battle", context)
-			return
+		if _battle_instance.has_method("setup_battle"):
+			_battle_instance.call("setup_battle", context)
+		elif _battle_instance.has_method("start_battle"):
+			_battle_instance.call("start_battle", context)
+		return
 
 	# Graceful fallback if battle_scene.tscn isn't present yet
 	var fallback_ctx := context.duplicate(true)
@@ -421,11 +435,20 @@ func _on_battle_requested(context: Dictionary) -> void:
 	})
 
 
+func _on_battle_scene_finished(res: Dictionary) -> void:
+	if _battle_ending:
+		return
+	_battle_ending = true
+	EventBus.battle_ended.emit(res)
+
+
 func _wire_battle_hud(battle_node: Node, hud: Control) -> void:
 	if hud.has_signal("move_selected"):
 		hud.connect("move_selected", func(move_idx: int, move_id: String, use_mega: bool, use_z: bool, use_dmax: bool):
-			if battle_node != null and is_instance_valid(battle_node) and battle_node.has_method("submit_player_action"):
-				if hud.has_method("set_actions_enabled"):
+			if _battle_ending or not is_instance_valid(battle_node) or not battle_node.is_inside_tree():
+				return
+			if battle_node.has_method("submit_player_action"):
+				if is_instance_valid(hud) and hud.has_method("set_actions_enabled"):
 					hud.call("set_actions_enabled", false)
 				battle_node.call("submit_player_action", {
 					"type": "move",
@@ -438,8 +461,10 @@ func _wire_battle_hud(battle_node: Node, hud: Control) -> void:
 		)
 	if hud.has_signal("item_selected"):
 		hud.connect("item_selected", func(item_id: String):
-			if battle_node != null and is_instance_valid(battle_node) and battle_node.has_method("submit_player_action"):
-				if hud.has_method("set_actions_enabled"):
+			if _battle_ending or not is_instance_valid(battle_node) or not battle_node.is_inside_tree():
+				return
+			if battle_node.has_method("submit_player_action"):
+				if is_instance_valid(hud) and hud.has_method("set_actions_enabled"):
 					hud.call("set_actions_enabled", false)
 				var item_def: Dictionary = _DataRegistry.get_item(item_id)
 				var cat := str(item_def.get("category", ""))
@@ -450,22 +475,26 @@ func _wire_battle_hud(battle_node: Node, hud: Control) -> void:
 		)
 	if hud.has_signal("switch_selected"):
 		hud.connect("switch_selected", func(party_idx: int):
-			if battle_node != null and is_instance_valid(battle_node) and battle_node.has_method("submit_player_action"):
-				if hud.has_method("set_actions_enabled"):
+			if _battle_ending or not is_instance_valid(battle_node) or not battle_node.is_inside_tree():
+				return
+			if battle_node.has_method("submit_player_action"):
+				if is_instance_valid(hud) and hud.has_method("set_actions_enabled"):
 					hud.call("set_actions_enabled", false)
 				battle_node.call("submit_player_action", {"type": "switch", "party_index": party_idx})
 		)
 	if hud.has_signal("run_selected"):
 		hud.connect("run_selected", func():
-			if battle_node != null and is_instance_valid(battle_node) and battle_node.has_method("submit_player_action"):
-				if hud.has_method("set_actions_enabled"):
+			if _battle_ending or not is_instance_valid(battle_node) or not battle_node.is_inside_tree():
+				return
+			if battle_node.has_method("submit_player_action"):
+				if is_instance_valid(hud) and hud.has_method("set_actions_enabled"):
 					hud.call("set_actions_enabled", false)
 				battle_node.call("submit_player_action", {"type": "run"})
 		)
 
 
 func _on_battle_ui_state_updated(state: Dictionary) -> void:
-	if _battle_hud == null or not is_instance_valid(_battle_hud):
+	if _battle_hud == null or not is_instance_valid(_battle_hud) or _battle_ending:
 		return
 	var enemy: Dictionary = state.get("enemy_active", {})
 	var player_cr: Dictionary = state.get("player_active", {})
@@ -512,26 +541,50 @@ func _on_battle_gimmick_banner(title: String, subtitle: String, _color: Color) -
 
 
 func _on_battle_ended(_result: Dictionary) -> void:
+	_battle_ending = true
 	_clear_battle_scene()
+	_battle_ending = false
 	_enter_overworld_mode()
 
 
 func _clear_battle_scene() -> void:
 	if _battle_hud != null and is_instance_valid(_battle_hud):
+		if _battle_hud.get_parent() != null:
+			_battle_hud.get_parent().remove_child(_battle_hud)
 		_battle_hud.queue_free()
-		_battle_hud = null
+	_battle_hud = null
 	if _battle_instance != null and is_instance_valid(_battle_instance):
-		remove_child(_battle_instance)
+		if _battle_instance.has_signal("ui_state_updated") and _battle_instance.is_connected("ui_state_updated", _on_battle_ui_state_updated):
+			_battle_instance.disconnect("ui_state_updated", _on_battle_ui_state_updated)
+		if _battle_instance.has_signal("log_message") and _battle_instance.is_connected("log_message", _on_battle_log_message):
+			_battle_instance.disconnect("log_message", _on_battle_log_message)
+		if _battle_instance.has_signal("damage_popup") and _battle_instance.is_connected("damage_popup", _on_battle_damage_popup):
+			_battle_instance.disconnect("damage_popup", _on_battle_damage_popup)
+		if _battle_instance.has_signal("gimmick_banner") and _battle_instance.is_connected("gimmick_banner", _on_battle_gimmick_banner):
+			_battle_instance.disconnect("gimmick_banner", _on_battle_gimmick_banner)
+		if _battle_instance.has_signal("battle_finished") and _battle_instance.is_connected("battle_finished", _on_battle_scene_finished):
+			_battle_instance.disconnect("battle_finished", _on_battle_scene_finished)
+		if _battle_instance.get_parent() != null:
+			_battle_instance.get_parent().remove_child(_battle_instance)
 		_battle_instance.queue_free()
-		_battle_instance = null
+	_battle_instance = null
+
+
+func _get_cached_scene(scene_path: String) -> Variant:
+	if _scene_cache.has(scene_path):
+		return _scene_cache[scene_path]
+	if not ResourceLoader.exists(scene_path):
+		_scene_cache[scene_path] = null
+		return null
+	var packed := load(scene_path)
+	_scene_cache[scene_path] = packed if packed is PackedScene else null
+	return _scene_cache[scene_path]
 
 
 func _instantiate_control(scene_path: String) -> Control:
-	if not ResourceLoader.exists(scene_path):
-		return null
-	var packed := load(scene_path)
+	var packed: Variant = _get_cached_scene(scene_path)
 	if packed is PackedScene:
-		var node: Node = packed.instantiate()
+		var node: Node = (packed as PackedScene).instantiate()
 		if node is Control:
 			return node as Control
 		node.queue_free()

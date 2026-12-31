@@ -35,7 +35,11 @@ const CAM_IDLE_TARGET := Vector3(0.3, 0.65, -0.1)
 var engine: BattleEngine = BattleEngine.new()
 var ai: BattleAI = BattleAI.new()
 
+static var _glb_cache: Dictionary = {}
+static var _audio_cache: Dictionary = {}
+
 var _busy: bool = false
+var _is_exiting: bool = false
 var _cam_mode: String = "idle"
 var _cam_timer: float = 0.0
 var _cam_target_pos: Vector3 = CAM_IDLE_POS
@@ -50,6 +54,7 @@ var _elapsed: float = 0.0
 
 
 func _ready() -> void:
+	_is_exiting = false
 	_ensure_scene_nodes()
 	if vfx != null and not vfx.screen_flash_requested.is_connected(_on_vfx_flash):
 		vfx.screen_flash_requested.connect(_on_vfx_flash)
@@ -59,6 +64,28 @@ func _ready() -> void:
 		var ctx := GameState.pending_battle.duplicate(true)
 		GameState.pending_battle.clear()
 		setup_battle(ctx)
+
+
+func _exit_tree() -> void:
+	_is_exiting = true
+	if vfx != null and is_instance_valid(vfx):
+		if vfx.screen_flash_requested.is_connected(_on_vfx_flash):
+			vfx.screen_flash_requested.disconnect(_on_vfx_flash)
+		vfx.cleanup_all()
+	if sfx_player != null and is_instance_valid(sfx_player):
+		sfx_player.stop()
+	if bgm_player != null and is_instance_valid(bgm_player):
+		bgm_player.stop()
+
+
+func _wait_sec(duration: float) -> bool:
+	if _is_exiting or not is_instance_valid(self) or not is_inside_tree():
+		return false
+	var tree := get_tree()
+	if tree == null:
+		return false
+	await tree.create_timer(duration).timeout
+	return is_instance_valid(self) and is_inside_tree() and not _is_exiting
 
 
 func _ensure_scene_nodes() -> void:
@@ -128,6 +155,8 @@ func setup_battle(context: Dictionary) -> void:
 
 	for ev in start_res.get("events", []):
 		await _play_event(ev)
+		if _is_exiting or not is_instance_valid(self) or not is_inside_tree():
+			return
 
 	_busy = false
 	_emit_ui_state()
@@ -416,9 +445,20 @@ func _build_procedural_creature(creature: Dictionary) -> Node3D:
 
 
 func _try_load_glb(res_path: String) -> Node3D:
-	if res_path.is_empty() or not ResourceLoader.exists(res_path):
+	if res_path.is_empty():
+		return null
+	if _glb_cache.has(res_path):
+		var cached: Variant = _glb_cache[res_path]
+		if cached is PackedScene:
+			var inst: Node = cached.instantiate()
+			if inst is Node3D:
+				return inst as Node3D
+		return null
+	if not ResourceLoader.exists(res_path):
+		_glb_cache[res_path] = null
 		return null
 	var res := ResourceLoader.load(res_path)
+	_glb_cache[res_path] = res
 	if res is PackedScene:
 		var inst: Node = res.instantiate()
 		if inst is Node3D:
@@ -429,7 +469,7 @@ func _try_load_glb(res_path: String) -> Node3D:
 # --- Player Action Entry Point ---
 
 func submit_player_action(action: Dictionary) -> void:
-	if _busy or engine.is_over:
+	if _busy or _is_exiting or engine.is_over:
 		return
 	_busy = true
 
@@ -447,6 +487,8 @@ func submit_player_action(action: Dictionary) -> void:
 
 	for ev in turn_res.get("events", []):
 		await _play_event(ev)
+		if _is_exiting or not is_instance_valid(self) or not is_inside_tree():
+			return
 
 	_emit_ui_state()
 	_busy = false
@@ -503,7 +545,8 @@ func _play_event(ev: Dictionary) -> void:
 	match kind:
 		"message":
 			log_message.emit(str(ev.get("text", "")))
-			await get_tree().create_timer(0.32).timeout
+			if not await _wait_sec(0.32):
+				return
 		"mega":
 			var side := str(ev.get("side", "player"))
 			var node := _player_model if side == "player" else _enemy_model
@@ -513,7 +556,8 @@ func _play_event(ev: Dictionary) -> void:
 			if node != null:
 				_set_camera_mode("mega_closeup", node.global_position + Vector3(0, 1.2, 0), 1.15)
 				vfx.play_mega_evolution(node, accent, float(ev.get("scale", 1.18)))
-			await get_tree().create_timer(0.95).timeout
+			if not await _wait_sec(0.95):
+				return
 			_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
 			_emit_ui_state()
 		"z_move":
@@ -527,7 +571,8 @@ func _play_event(ev: Dictionary) -> void:
 			if atk_node != null and def_node != null:
 				_set_camera_mode("z_move_sweep", atk_node.global_position.lerp(def_node.global_position, 0.5) + Vector3(0, 1.4, 0), 1.05)
 				vfx.play_z_move(atk_node, def_node, m_type)
-			await get_tree().create_timer(0.92).timeout
+			if not await _wait_sec(0.92):
+				return
 			_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
 		"dynamax":
 			var side := str(ev.get("side", "player"))
@@ -540,7 +585,8 @@ func _play_event(ev: Dictionary) -> void:
 			if node != null:
 				_set_camera_mode("dynamax_tilt", node.global_position + Vector3(0, 2.2, 0), 1.25)
 				vfx.play_dynamax(node, side, is_gmax, col, base_s * float(ev.get("scale", 2.8)))
-			await get_tree().create_timer(1.05).timeout
+			if not await _wait_sec(1.05):
+				return
 			_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
 			_emit_ui_state()
 		"dynamax_end":
@@ -548,7 +594,8 @@ func _play_event(ev: Dictionary) -> void:
 			var node := _player_model if side == "player" else _enemy_model
 			var base_s := _player_base_scale if side == "player" else _enemy_base_scale
 			vfx.play_dynamax_revert(node, side, base_s)
-			await get_tree().create_timer(0.55).timeout
+			if not await _wait_sec(0.55):
+				return
 			_emit_ui_state()
 		"attack":
 			var side := str(ev.get("side", "player"))
@@ -560,7 +607,8 @@ func _play_event(ev: Dictionary) -> void:
 				var tw := create_tween()
 				tw.tween_property(atk_node, "position", start_p + dir * 1.1, 0.14)
 				tw.tween_property(atk_node, "position", start_p, 0.16)
-			await get_tree().create_timer(0.28).timeout
+			if not await _wait_sec(0.28):
+				return
 		"damage":
 			var side := str(ev.get("side", "enemy"))
 			var def_node := _player_model if side == "player" else _enemy_model
@@ -573,19 +621,22 @@ func _play_event(ev: Dictionary) -> void:
 			vfx.play_attack_impact(def_node, m_type, eff)
 			damage_popup.emit(side, amt, crit, eff)
 			_emit_ui_state()
-			await get_tree().create_timer(0.36).timeout
+			if not await _wait_sec(0.36):
+				return
 		"faint":
 			var side := str(ev.get("side", "enemy"))
 			var node := _player_model if side == "player" else _enemy_model
 			_play_sfx("res://assets/audio/capture_fail.wav")
 			vfx.play_faint(node)
-			await get_tree().create_timer(0.55).timeout
+			if not await _wait_sec(0.55):
+				return
 		"switch":
 			var side := str(ev.get("side", "player"))
 			var c: Dictionary = ev.get("creature", {})
 			_replace_creature_model(side, c)
 			_emit_ui_state()
-			await get_tree().create_timer(0.35).timeout
+			if not await _wait_sec(0.35):
+				return
 		"capture_attempt":
 			var shakes := int(ev.get("shakes", 0))
 			var caught := bool(ev.get("caught", false))
@@ -595,12 +646,15 @@ func _play_event(ev: Dictionary) -> void:
 			await get_tree().create_timer(1.2 + float(shakes) * 0.6).timeout
 		"capture_success":
 			_play_sfx("res://assets/audio/capture_success.wav")
-			await get_tree().create_timer(0.4).timeout
+			if not await _wait_sec(0.4):
+				return
 		"battle_end":
 			_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
-			await get_tree().create_timer(0.35).timeout
+			if not await _wait_sec(0.35):
+				return
 		_:
-			await get_tree().create_timer(0.1).timeout
+			if not await _wait_sec(0.1):
+				return
 
 
 # --- Camera Choreography ---
@@ -641,18 +695,32 @@ func _process(delta: float) -> void:
 		desired_pos += Vector3(sin(_elapsed * 0.45) * 0.9, sin(_elapsed * 0.3) * 0.25, cos(_elapsed * 0.4) * 0.5)
 
 	camera.position = camera.position.lerp(desired_pos, clampf(delta * 4.2, 0.0, 1.0))
-	camera.look_at(_cam_target_look, Vector3.UP)
+	if camera.position.distance_squared_to(_cam_target_look) > 0.01:
+		camera.look_at(_cam_target_look, Vector3.UP)
 
 
 func _on_vfx_flash(color: Color, duration: float) -> void:
 	screen_flash.emit(color, duration)
 
 
+func _load_audio_cached(res_path: String) -> AudioStream:
+	if res_path.is_empty():
+		return null
+	if _audio_cache.has(res_path):
+		return _audio_cache[res_path] as AudioStream
+	if not ResourceLoader.exists(res_path):
+		_audio_cache[res_path] = null
+		return null
+	var stream := ResourceLoader.load(res_path) as AudioStream
+	_audio_cache[res_path] = stream
+	return stream
+
+
 func _play_sfx(res_path: String) -> void:
-	if sfx_player == null or not ResourceLoader.exists(res_path):
+	if sfx_player == null or not is_instance_valid(sfx_player):
 		return
-	var stream := ResourceLoader.load(res_path)
-	if stream is AudioStream:
+	var stream := _load_audio_cached(res_path)
+	if stream != null:
 		sfx_player.stream = stream
 		sfx_player.play()
 
@@ -662,9 +730,7 @@ func _play_bgm_for_context(context: Dictionary) -> void:
 		return
 	var kind := str(context.get("kind", "wild"))
 	var path := "res://assets/audio/bgm_battle_gym.wav" if (kind == "gym" or kind == "champion" or kind == "rival") else "res://assets/audio/bgm_battle_wild.wav"
-	if not ResourceLoader.exists(path):
-		return
-	var stream := ResourceLoader.load(path)
-	if stream is AudioStream:
+	var stream := _load_audio_cached(path)
+	if stream != null:
 		bgm_player.stream = stream
 		bgm_player.play()

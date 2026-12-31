@@ -226,9 +226,9 @@ func _build_ui() -> void:
 	_badge_strip.add_theme_constant_override("separation", 12)
 	add_child(_badge_strip)
 
-	_badge_strip.add_child(_make_feature_badge("◈  MEGA EVOLUTION", CreatrezUITheme.ACCENT_CYAN))
-	_badge_strip.add_child(_make_feature_badge("⚡  Z-MOVES", CreatrezUITheme.ACCENT_GOLD))
-	_badge_strip.add_child(_make_feature_badge("★  DYNAMAX & G-MAX", CreatrezUITheme.ACCENT_DYNAMAX))
+	_badge_strip.add_child(_make_feature_badge("icon_mega_watch", "MEGA", CreatrezUITheme.ACCENT_CYAN))
+	_badge_strip.add_child(_make_feature_badge("icon_z_ring", "Z-MOVE", CreatrezUITheme.ACCENT_GOLD))
+	_badge_strip.add_child(_make_feature_badge("icon_dynamax_band", "DYNAMAX", CreatrezUITheme.ACCENT_DYNAMAX))
 
 	# Bottom-right version tag
 	var ver_lbl := Label.new()
@@ -247,17 +247,29 @@ func _build_ui() -> void:
 	_build_controls_overlay()
 
 
-func _make_feature_badge(label_text: String, accent: Color) -> PanelContainer:
+func _make_feature_badge(icon_name: String, label_text: String, accent: Color) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override(
 		"panel",
-		CreatrezUITheme.make_panel_style(Color(0.06, 0.09, 0.16, 0.88), accent, 0.14, 4, 10, 0.4, 14, 6)
+		CreatrezUITheme.make_panel_style(Color(0.06, 0.09, 0.16, 0.88), accent, 0.14, 4, 10, 0.4, 12, 5)
 	)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	var tex := CreatrezUITheme.load_art(icon_name)
+	if tex != null:
+		var icon := TextureRect.new()
+		icon.texture = tex
+		icon.custom_minimum_size = Vector2(30, 30)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		hb.add_child(icon)
 	var lbl := Label.new()
 	lbl.text = label_text
 	lbl.add_theme_font_size_override("font_size", 12)
 	lbl.add_theme_color_override("font_color", accent.lightened(0.25))
-	panel.add_child(lbl)
+	hb.add_child(lbl)
+	panel.add_child(hb)
 	return panel
 
 
