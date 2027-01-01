@@ -13,6 +13,8 @@ var roaming_creatures: Array[Dictionary] = []
 var floating_props: Array[Node3D] = []
 var npc_nodes: Array[Node3D] = []
 var grass_patches: Array[AABB] = []
+var grass_tufts: Array[Node3D] = []
+var is_interior: bool = false
 var has_wild_encounters: bool = false
 var encounter_zone_id: String = ""
 
@@ -26,6 +28,8 @@ func build_zone(target_zone_id: String) -> void:
 	floating_props.clear()
 	npc_nodes.clear()
 	grass_patches.clear()
+	grass_tufts.clear()
+	is_interior = false
 	has_wild_encounters = false
 	encounter_zone_id = target_zone_id
 
@@ -56,6 +60,7 @@ func build_zone(target_zone_id: String) -> void:
 		_:
 			zone_id = "player_house"
 			_build_player_house()
+	_add_weather_particles(zone_id)
 
 
 func get_spawn_position(spawn_point: String = "default") -> Vector3:
@@ -77,6 +82,7 @@ func is_in_tall_grass(world_pos: Vector3) -> bool:
 
 func _build_player_house() -> void:
 	zone_display_name = "Home — Your Bedroom"
+	is_interior = true
 	_arena_radius = 6.2
 	spawn_points = {
 		"default": Vector3(-2.6, 0.5, -1.6), # Right next to the bed!
@@ -193,15 +199,15 @@ func _build_oakhaven_village() -> void:
 		"from_wild": Vector3(0.0, 0.5, -16.0),
 	}
 	_setup_sky_and_light(
-		Color("#3B82F6"), Color("#BAE6FD"), Color("#22C55E"),
-		Color("#FFFBEB"), 1.05, -48.0, 32.0, Color("#93C5FD"), 0.004
+		Color("#2563EB"), Color("#93C5FD"), Color("#166534"),
+		Color("#FFFBEB"), 0.72, -48.0, 32.0, Color("#93C5FD"), 0.004, 0.22
 	)
-	_build_ground(Vector2(60, 60), Color("#2E8B57"), 0.92)
+	_build_ground(Vector2(60, 60), Color("#1E6B40"), 0.94)
 	_build_boundary_walls(28.0)
 
 	# Cobblestone plaza
-	_add_box(Vector3(16.0, 0.08, 16.0), Vector3(0.0, 0.04, 2.0), Color("#94A3B8"), 0.85)
-	_add_box(Vector3(4.5, 0.09, 20.0), Vector3(0.0, 0.045, -11.0), Color("#94A3B8"), 0.85)
+	_add_box(Vector3(16.0, 0.08, 16.0), Vector3(0.0, 0.04, 2.0), Color("#64748B"), 0.88)
+	_add_box(Vector3(4.5, 0.09, 20.0), Vector3(0.0, 0.045, -11.0), Color("#64748B"), 0.88)
 
 	# Professor Alder's Lab (North-West)
 	_build_building(Vector3(-11.0, 0.0, 0.0), Vector3(8.5, 4.4, 7.0), Color("#E2E8F0"), Color("#0EA5E9"), "Alder Lab")
@@ -257,22 +263,22 @@ func _build_wild_area_south() -> void:
 		"from_verdant": Vector3(22.0, 0.5, -4.0),
 	}
 	_setup_sky_and_light(
-		Color("#38BDF8"), Color("#BAE6FD"), Color("#4ADE80"),
-		Color("#FEF9C3"), 1.3, -42.0, 48.0, Color("#BAE6FD"), 0.0055
+		Color("#0284C7"), Color("#7DD3FC"), Color("#166534"),
+		Color("#FEF9C3"), 0.74, -42.0, 48.0, Color("#93C5FD"), 0.005, 0.22
 	)
-	_build_ground(Vector2(86, 86), Color("#22C55E"), 0.94)
+	_build_ground(Vector2(86, 86), Color("#1B7A43"), 0.95)
 	_build_boundary_walls(40.0)
 
 	# Winding dirt path
-	_add_box(Vector3(5.5, 0.07, 64.0), Vector3(0.0, 0.035, 0.0), Color("#D6B98C"), 0.95)
-	_add_box(Vector3(54.0, 0.07, 5.0), Vector3(0.0, 0.035, -4.0), Color("#D6B98C"), 0.95)
+	_add_box(Vector3(5.5, 0.07, 64.0), Vector3(0.0, 0.035, 0.0), Color("#9C7E54"), 0.96)
+	_add_box(Vector3(54.0, 0.07, 5.0), Vector3(0.0, 0.035, -4.0), Color("#9C7E54"), 0.96)
 
 	# Lake accent
-	_add_box(Vector3(14.0, 0.12, 11.0), Vector3(14.0, 0.02, 12.0), Color("#0EA5E9"), 0.18, 0.15)
-	_add_box(Vector3(15.6, 0.06, 12.6), Vector3(14.0, 0.01, 12.0), Color("#E2C799"), 0.9)
+	_add_box(Vector3(14.0, 0.12, 11.0), Vector3(14.0, 0.02, 12.0), Color("#0369A1"), 0.18, 0.15)
+	_add_box(Vector3(15.6, 0.06, 12.6), Vector3(14.0, 0.01, 12.0), Color("#B89B6A"), 0.92)
 
 	# Distant glowing pink beam marker pointing toward Dynamax Den
-	var beam := _add_cylinder(0.65, 0.95, 42.0, Vector3(-31.0, 21.0, -4.0), Color("#F43F5E"), 0.2, 0.0, true, Color("#EC4899"), 3.2)
+	var beam := _add_cylinder(0.65, 0.95, 42.0, Vector3(-31.0, 21.0, -4.0), Color("#F43F5E"), 0.2, 0.0, true, Color("#EC4899"), 2.4)
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	# Trees & boulders
@@ -293,11 +299,13 @@ func _build_wild_area_south() -> void:
 	_add_tall_grass_patch(Vector3(-13.0, 0.0, -14.0), Vector2(11.0, 9.0))
 	_add_tall_grass_patch(Vector3(12.0, 0.0, -12.0), Vector2(10.0, 8.0))
 
-	# Roaming visible wild creatures
-	_add_roaming_creature("voltpip", 11, Vector3(-8.0, 0.0, 12.0), Color("#FACC15"))
-	_add_roaming_creature("gustwing", 12, Vector3(9.0, 0.0, -11.0), Color("#38BDF8"))
-	_add_roaming_creature("pebblo", 12, Vector3(-11.0, 0.0, -13.0), Color("#94A3B8"))
-	_add_roaming_creature("sproutling", 13, Vector3(5.0, 0.0, 6.0), Color("#4ADE80"))
+	# 6 diverse roaming visible wild creatures (Lv.3-6)
+	_add_roaming_creature("voltpip", 4, Vector3(-8.0, 0.0, 12.0), Color("#FACC15"))
+	_add_roaming_creature("fluffkin", 3, Vector3(7.0, 0.0, 14.0), Color("#FDE68A"))
+	_add_roaming_creature("pebblo", 5, Vector3(-11.0, 0.0, -13.0), Color("#94A3B8"))
+	_add_roaming_creature("grubmite", 4, Vector3(9.0, 0.0, -11.0), Color("#84CC16"))
+	_add_roaming_creature("drakember", 5, Vector3(-5.0, 0.0, 4.0), Color("#FB923C"))
+	_add_roaming_creature("rimekit", 6, Vector3(6.0, 0.0, 5.0), Color("#BAE6FD"))
 
 	_add_heal_beacon(Vector3(4.5, 0.0, 20.0))
 	_add_signpost(Vector3(-3.8, 0.0, 19.0), "WEST: Dynamax Den\nEAST: Verdant Stadium (Gym 1)\nNORTH: Wild Area North")
@@ -421,11 +429,12 @@ func _build_stadium(
 	return_spawn: String
 ) -> void:
 	zone_display_name = display_name
+	is_interior = true
 	_arena_radius = 24.0
-	spawn_points = {"default": Vector3(0.0, 0.5, 14.0)}
+	spawn_points = {"default": Vector3(0.0, 0.5, 5.0)}
 	_setup_sky_and_light(
-		sky_tint.darkened(0.45), sky_tint, pitch_dark,
-		Color("#FFFFFF"), 1.45, -52.0, 35.0, sky_tint.darkened(0.35), 0.004
+		sky_tint.darkened(0.55), sky_tint.darkened(0.15), pitch_dark,
+		Color("#FFFFFF"), 0.85, -52.0, 35.0, sky_tint.darkened(0.4), 0.004, 0.25
 	)
 	_build_ground(Vector2(54, 54), pitch_dark, 0.78)
 	_build_boundary_walls(23.5)
@@ -1115,3 +1124,107 @@ func _make_label3d(text: String, pos: Vector3, color: Color, font_size: int = 32
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = true
 	return lbl
+
+
+func _add_weather_particles(for_zone_id: String) -> void:
+	if for_zone_id == "player_house" or for_zone_id == "player_bedroom":
+		return
+
+	var color := Color("#FEF08A")
+	var amount := 24
+	var lifetime := 4.5
+	var gravity_vec := Vector3(0.15, -0.35, 0.08)
+	var mesh_size := Vector3(0.16, 0.16, 0.16)
+	var box_extents := Vector3(26.0, 5.0, 26.0)
+	var spawn_y := 6.0
+
+	match for_zone_id:
+		"oakhaven_village", "verdant_stadium":
+			color = Color("#BEF264")
+			amount = 24
+			lifetime = 5.0
+			gravity_vec = Vector3(0.25, -0.18, 0.1)
+			mesh_size = Vector3(0.15, 0.15, 0.15)
+		"wild_area_south":
+			color = Color("#FEF08A")
+			amount = 28
+			lifetime = 4.6
+			gravity_vec = Vector3(0.18, -0.42, 0.12)
+			mesh_size = Vector3(0.16, 0.16, 0.16)
+			box_extents = Vector3(34.0, 5.5, 34.0)
+		"wild_area_north":
+			# Light rain/wind streaks
+			color = Color("#BAE6FD")
+			amount = 36
+			lifetime = 1.6
+			gravity_vec = Vector3(-1.2, -16.0, 0.4)
+			mesh_size = Vector3(0.06, 0.72, 0.06)
+			box_extents = Vector3(34.0, 3.0, 34.0)
+			spawn_y = 14.0
+		"crucible_stadium":
+			# Rising ash embers
+			color = Color("#FB923C")
+			amount = 28
+			lifetime = 3.8
+			gravity_vec = Vector3(0.35, 0.95, 0.15)
+			mesh_size = Vector3(0.14, 0.14, 0.14)
+			spawn_y = 2.0
+		"maelstrom_stadium":
+			color = Color("#7DD3FC")
+			amount = 24
+			lifetime = 3.4
+			gravity_vec = Vector3(0.1, -1.6, 0.1)
+			mesh_size = Vector3(0.12, 0.18, 0.12)
+			spawn_y = 9.0
+		"stormspire_stadium":
+			color = Color("#FDE047")
+			amount = 26
+			lifetime = 2.4
+			gravity_vec = Vector3(0.5, -0.4, -0.4)
+			mesh_size = Vector3(0.14, 0.22, 0.14)
+			spawn_y = 7.5
+		"dynamax_den", "eclipse_sanctum":
+			color = Color("#E879F9")
+			amount = 32
+			lifetime = 4.2
+			gravity_vec = Vector3(0.0, 0.65, 0.0)
+			mesh_size = Vector3(0.18, 0.18, 0.18)
+			box_extents = Vector3(20.0, 6.0, 20.0)
+			spawn_y = 3.5
+		"crownhold_arena":
+			color = Color("#FBBF24")
+			amount = 26
+			lifetime = 4.5
+			gravity_vec = Vector3(0.2, -0.5, 0.15)
+			mesh_size = Vector3(0.16, 0.16, 0.16)
+			spawn_y = 9.0
+		_:
+			return
+
+	var p := CPUParticles3D.new()
+	p.name = "WeatherParticles"
+	p.position = Vector3(0.0, spawn_y, 0.0)
+	p.amount = amount
+	p.lifetime = lifetime
+	p.preprocess = 1.5
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = box_extents
+	p.gravity = gravity_vec
+	p.initial_velocity_min = 0.2
+	p.initial_velocity_max = 0.8
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.25
+
+	var quad := BoxMesh.new()
+	quad.size = mesh_size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 1.25
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color.a = 0.72
+	quad.material = mat
+	p.mesh = quad
+	add_child(p)

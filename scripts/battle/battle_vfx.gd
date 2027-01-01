@@ -11,6 +11,10 @@ signal screen_flash_requested(color: Color, duration: float)
 const CreatrezTypes = preload("res://scripts/data/types.gd")
 
 var _dynamax_halos: Dictionary = {}
+var _weather_node: CPUParticles3D = null
+var _weather_name: String = ""
+var _terrain_node: MeshInstance3D = null
+var _terrain_name: String = ""
 
 
 func _make_emissive_mat(color: Color, energy: float = 1.55, alpha: float = 1.0) -> StandardMaterial3D:
@@ -82,6 +86,8 @@ func _exit_tree() -> void:
 
 
 func cleanup_all() -> void:
+	clear_weather()
+	clear_terrain()
 	for key in _dynamax_halos.keys():
 		var halo: Variant = _dynamax_halos[key]
 		if is_instance_valid(halo):
@@ -90,6 +96,130 @@ func cleanup_all() -> void:
 	for child in get_children():
 		if is_instance_valid(child):
 			child.queue_free()
+
+
+func clear_weather() -> void:
+	_weather_name = ""
+	if _weather_node != null and is_instance_valid(_weather_node):
+		_weather_node.queue_free()
+	_weather_node = null
+
+
+func set_weather(weather_name: String) -> void:
+	var w := weather_name.strip_edges().to_lower()
+	if w == _weather_name:
+		return
+	clear_weather()
+	if w == "":
+		return
+	_weather_name = w
+
+	var p := CPUParticles3D.new()
+	p.name = "WeatherVFX_" + w
+	p.emitting = true
+	p.one_shot = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(11.0, 1.0, 11.0)
+	p.position = Vector3(0.0, 7.5, 0.0)
+
+	var mesh := BoxMesh.new()
+	var col := Color.WHITE
+	match w:
+		"rain":
+			p.amount = 36
+			p.lifetime = 0.85
+			p.direction = Vector3(-0.15, -1.0, 0.0).normalized()
+			p.spread = 4.0
+			p.initial_velocity_min = 12.0
+			p.initial_velocity_max = 16.0
+			p.gravity = Vector3(0.0, -4.0, 0.0)
+			mesh.size = Vector3(0.03, 0.55, 0.03)
+			col = Color(0.55, 0.82, 1.0, 0.72)
+		"sun":
+			p.amount = 24
+			p.lifetime = 2.6
+			p.position = Vector3(0.0, 3.2, 0.0)
+			p.emission_box_extents = Vector3(9.5, 2.5, 9.5)
+			p.direction = Vector3(0.0, 1.0, 0.0)
+			p.spread = 45.0
+			p.initial_velocity_min = 0.35
+			p.initial_velocity_max = 0.85
+			p.gravity = Vector3(0.0, -0.05, 0.0)
+			mesh.size = Vector3(0.11, 0.11, 0.11)
+			col = Color(1.0, 0.86, 0.35, 0.65)
+		"sand":
+			p.amount = 32
+			p.lifetime = 1.6
+			p.position = Vector3(-9.0, 2.0, 0.0)
+			p.emission_box_extents = Vector3(2.0, 2.2, 9.5)
+			p.direction = Vector3(1.0, -0.1, 0.15).normalized()
+			p.spread = 16.0
+			p.initial_velocity_min = 8.0
+			p.initial_velocity_max = 12.0
+			p.gravity = Vector3(0.0, -1.2, 0.0)
+			mesh.size = Vector3(0.12, 0.07, 0.12)
+			col = Color(0.86, 0.68, 0.38, 0.65)
+		"hail":
+			p.amount = 32
+			p.lifetime = 1.15
+			p.direction = Vector3(0.18, -1.0, 0.0).normalized()
+			p.spread = 8.0
+			p.initial_velocity_min = 8.5
+			p.initial_velocity_max = 12.0
+			p.gravity = Vector3(0.0, -5.0, 0.0)
+			mesh.size = Vector3(0.10, 0.10, 0.10)
+			col = Color(0.75, 0.94, 1.0, 0.85)
+		_:
+			p.queue_free()
+			return
+
+	p.mesh = mesh
+	p.material_override = _make_emissive_mat(col, 1.25, col.a)
+	add_child(p)
+	_weather_node = p
+
+
+func clear_terrain() -> void:
+	_terrain_name = ""
+	if _terrain_node != null and is_instance_valid(_terrain_node):
+		_terrain_node.queue_free()
+	_terrain_node = null
+
+
+func set_terrain(terrain_name: String) -> void:
+	var t := terrain_name.strip_edges().to_lower()
+	if t == _terrain_name:
+		return
+	clear_terrain()
+	if t == "":
+		return
+	_terrain_name = t
+
+	var col := Color(0.29, 0.87, 0.50, 0.55)
+	match t:
+		"grassy":
+			col = Color(0.29, 0.87, 0.50, 0.55)
+		"electric":
+			col = Color(0.98, 0.82, 0.12, 0.58)
+		"misty":
+			col = Color(0.96, 0.45, 0.72, 0.55)
+		"psychic":
+			col = Color(0.75, 0.52, 0.98, 0.55)
+		_:
+			return
+
+	var ring := MeshInstance3D.new()
+	ring.name = "TerrainVFX_" + t
+	var torus := TorusMesh.new()
+	torus.inner_radius = 5.4
+	torus.outer_radius = 6.2
+	torus.rings = 32
+	torus.ring_segments = 10
+	ring.mesh = torus
+	ring.material_override = _make_emissive_mat(col, 1.35, col.a)
+	ring.position = Vector3(0.0, 0.08, 0.0)
+	add_child(ring)
+	_terrain_node = ring
 
 
 func play_mega_evolution(target_node: Node3D, accent_color: Color = Color(1.0, 0.85, 0.25), target_scale: float = 1.18) -> void:
@@ -246,22 +376,31 @@ func play_dynamax_revert(target_node: Node3D, side_key: String, base_scale: floa
 	tw.tween_property(target_node, "scale", Vector3.ONE * base_scale, 0.5).set_ease(Tween.EASE_IN_OUT)
 
 
-func play_attack_impact(defender_node: Node3D, move_type: String, effectiveness: float = 1.0) -> void:
+func play_attack_impact(defender_node: Node3D, move_type: String, effectiveness: float = 1.0, is_crit: bool = false) -> void:
 	if defender_node == null or not is_instance_valid(defender_node):
 		return
 	var color := CreatrezTypes.get_color(move_type)
 	var pos := defender_node.global_position + Vector3(0, 0.9, 0)
-	var count := 28 if effectiveness > 1.0 else (10 if effectiveness < 1.0 else 18)
-	_spawn_burst_particles(pos, color, count, 6.2 if effectiveness > 1.0 else 4.2, 0.55)
-	_spawn_ring(defender_node.global_position, color, 0.35, 2.8 if effectiveness > 1.0 else 1.8, 0.38, 0.3)
+	var heavy := is_crit or effectiveness >= 2.0
+	var count := 30 if heavy else (10 if effectiveness < 1.0 else 18)
+	_spawn_burst_particles(pos, color, count, 7.2 if heavy else 4.4, 0.58)
+	_spawn_ring(defender_node.global_position, color, 0.35, 3.2 if heavy else 1.9, 0.40, 0.3)
+	if heavy:
+		screen_flash_requested.emit(Color(color.r, color.g, color.b, 0.28 if is_crit else 0.18), 0.16)
 
-	# Hit recoil shake
+	# Hit recoil shake + quick squash/stretch knockback
 	var orig := defender_node.position
+	var base_scale := defender_node.scale
+	var amp := 0.38 if heavy else 0.24
 	var tw := create_tween()
-	tw.tween_property(defender_node, "position", orig + Vector3(0.28, 0.0, 0.0), 0.05)
-	tw.tween_property(defender_node, "position", orig - Vector3(0.28, 0.0, 0.0), 0.06)
-	tw.tween_property(defender_node, "position", orig + Vector3(0.14, 0.0, 0.0), 0.05)
+	tw.tween_property(defender_node, "position", orig + Vector3(amp, 0.0, 0.0), 0.045)
+	tw.tween_property(defender_node, "position", orig - Vector3(amp, 0.0, 0.0), 0.055)
+	tw.tween_property(defender_node, "position", orig + Vector3(amp * 0.5, 0.0, 0.0), 0.045)
 	tw.tween_property(defender_node, "position", orig, 0.06)
+
+	var s_tw := create_tween()
+	s_tw.tween_property(defender_node, "scale", Vector3(base_scale.x * 1.18, base_scale.y * 0.82, base_scale.z * 1.18), 0.06)
+	s_tw.tween_property(defender_node, "scale", base_scale, 0.16).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 
 func play_faint(target_node: Node3D) -> void:

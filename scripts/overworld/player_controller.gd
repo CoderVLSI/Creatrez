@@ -44,6 +44,8 @@ var _right_arm: Node3D
 var _spring_arm: SpringArm3D
 var _camera: Camera3D
 var _interact_area: Area3D
+var _dust_particles: CPUParticles3D
+var _dust_cooldown: float = 0.0
 
 
 func _ready() -> void:
@@ -52,6 +54,7 @@ func _ready() -> void:
 	_build_visuals()
 	_build_camera()
 	_build_interact_area()
+	_build_dust_particles()
 
 
 func _build_collision() -> void:
@@ -211,6 +214,15 @@ func set_camera_active(active: bool) -> void:
 		_camera.current = active
 
 
+func set_interior_mode(enabled: bool) -> void:
+	if _spring_arm:
+		_spring_arm.spring_length = 4.4 if enabled else 8.2
+		_spring_arm.position = Vector3(0.0, 1.85 if enabled else 2.0, 0.0)
+	camera_pitch = -0.32 if enabled else -0.34
+	if _spring_arm:
+		_spring_arm.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
+
+
 func set_facing_yaw(yaw: float) -> void:
 	if _visual_root:
 		_visual_root.rotation.y = yaw
@@ -262,10 +274,13 @@ func _physics_process(delta: float) -> void:
 
 	# Track coyote time & jump buffer
 	var on_floor_now := is_on_floor()
+	if _dust_cooldown > 0.0:
+		_dust_cooldown = maxf(0.0, _dust_cooldown - delta)
 	if on_floor_now:
 		_coyote_timer = COYOTE_TIME
 		if not _was_on_floor and velocity.y <= 0.1:
 			_squash_scale = Vector3(1.20, 0.80, 1.20)
+			_emit_dust()
 	else:
 		_coyote_timer = maxf(0.0, _coyote_timer - delta)
 	_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
@@ -277,6 +292,7 @@ func _physics_process(delta: float) -> void:
 		_coyote_timer = 0.0
 		on_floor_now = false
 		_squash_scale = Vector3(0.86, 1.22, 0.86)
+		_emit_dust()
 
 	var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var basis := Basis(Vector3.UP, camera_yaw)
@@ -310,6 +326,9 @@ func _physics_process(delta: float) -> void:
 	_animate_walk(h_speed, is_sprinting, delta)
 
 	if h_speed > 0.3 and on_floor_now:
+		if is_sprinting and h_speed > 7.0 and _dust_cooldown <= 0.0:
+			_dust_cooldown = 0.24
+			_emit_dust()
 		GameState.player_position = global_position
 		_step_distance += h_speed * delta
 		if _step_distance >= 1.8:
@@ -431,3 +450,38 @@ func _make_mesh(mesh: Mesh, mat: Material, pos: Vector3) -> MeshInstance3D:
 	mi.material_override = mat
 	mi.position = pos
 	return mi
+
+
+func _build_dust_particles() -> void:
+	_dust_particles = CPUParticles3D.new()
+	_dust_particles.name = "DustParticles"
+	_dust_particles.position = Vector3(0.0, 0.12, 0.0)
+	_dust_particles.emitting = false
+	_dust_particles.one_shot = true
+	_dust_particles.explosiveness = 0.85
+	_dust_particles.amount = 10
+	_dust_particles.lifetime = 0.42
+	_dust_particles.direction = Vector3(0.0, 0.65, 0.0)
+	_dust_particles.spread = 75.0
+	_dust_particles.initial_velocity_min = 0.9
+	_dust_particles.initial_velocity_max = 2.2
+	_dust_particles.gravity = Vector3(0.0, -2.5, 0.0)
+	_dust_particles.scale_amount_min = 0.65
+	_dust_particles.scale_amount_max = 1.2
+
+	var puff := SphereMesh.new()
+	puff.radius = 0.09
+	puff.height = 0.18
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.92, 0.88, 0.78, 0.68)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff.material = mat
+	_dust_particles.mesh = puff
+	add_child(_dust_particles)
+
+
+func _emit_dust() -> void:
+	if _dust_particles != null and is_instance_valid(_dust_particles):
+		_dust_particles.restart()
+		_dust_particles.emitting = true

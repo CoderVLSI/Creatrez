@@ -243,7 +243,7 @@ func _build_ui() -> void:
 
 	# Bottom-right version tag
 	var ver_lbl := Label.new()
-	ver_lbl.text = "v1.0 • GODOT 4"
+	ver_lbl.text = "v0.2.2 • GODOT 4"
 	ver_lbl.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver_lbl.offset_right = -28
 	ver_lbl.offset_left = -200

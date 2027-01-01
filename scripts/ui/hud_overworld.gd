@@ -6,6 +6,7 @@ extends Control
 const CreatrezUITheme := preload("res://scripts/ui/ui_theme.gd")
 const CreatrezItems := preload("res://scripts/data/items.gd")
 const CreatrezStory := preload("res://scripts/data/story_data.gd")
+const MinimapRadarScript := preload("res://scripts/ui/minimap_radar.gd")
 
 signal menu_requested()
 
@@ -19,6 +20,8 @@ var _party_strip: VBoxContainer
 var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_tween: Tween
+var _radar: Control
+var _radar_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -50,6 +53,65 @@ func _connect_signals() -> void:
 		EventBus.hud_update_requested.connect(refresh_all)
 	if EventBus.has_signal("save_completed") and not EventBus.save_completed.is_connected(_on_save_completed):
 		EventBus.save_completed.connect(_on_save_completed)
+
+
+func _process(delta: float) -> void:
+	if _radar == null or not visible:
+		return
+	_radar_timer -= delta
+	if _radar_timer > 0.0:
+		return
+	_radar_timer = 0.125 # 8 Hz throttled radar refresh
+	_poll_world_radar()
+
+
+func set_radar_data(player_pos: Vector3, player_yaw: float, markers: Array) -> void:
+	if _radar != null and _radar.has_method("update_radar"):
+		_radar.update_radar(player_pos, player_yaw, markers)
+
+
+func _poll_world_radar() -> void:
+	var p_pos := GameState.player_position
+	var p_yaw := GameState.player_facing_yaw
+	var markers: Array = []
+
+	var tree := get_tree()
+	if tree == null:
+		return
+	var root := tree.current_scene
+	if root == null:
+		return
+	var wm: Node = root.get("world_manager") if "world_manager" in root else null
+	if wm == null:
+		wm = root.find_child("WorldManager", true, false)
+	if wm != null and is_instance_valid(wm):
+		var player: Node3D = wm.get("player") as Node3D if "player" in wm else null
+		if player != null and is_instance_valid(player):
+			p_pos = player.global_position
+			var vr: Node3D = player.get("visual_root") as Node3D if "visual_root" in player else null
+			p_yaw = vr.global_rotation.y if (vr != null and is_instance_valid(vr)) else player.global_rotation.y
+		var zone: Node = wm.get("current_zone") if "current_zone" in wm else null
+		if zone != null and is_instance_valid(zone):
+			_collect_markers(zone, "portal", "portals", markers)
+			_collect_markers(zone, "npc", "npc_nodes", markers)
+			_collect_markers(zone, "heal", "heal_stations", markers)
+			_collect_markers(zone, "roamer", "roamers", markers)
+	set_radar_data(p_pos, p_yaw, markers)
+
+
+func _collect_markers(zone: Node, kind: String, prop_name: String, out: Array) -> void:
+	if not (prop_name in zone):
+		return
+	var arr: Variant = zone.get(prop_name)
+	if not (arr is Array):
+		return
+	for item in arr:
+		if item is Node3D and is_instance_valid(item):
+			out.append({"pos": item.global_position, "kind": kind})
+		elif item is Dictionary and item.has("node"):
+			var n: Variant = item["node"]
+			if n is Node3D and is_instance_valid(n):
+				out.append({"pos": n.global_position, "kind": kind})
 
 
 func refresh_all() -> void:
@@ -254,6 +316,15 @@ func _build_ui() -> void:
 	_party_strip.add_theme_constant_override("separation", 5)
 	_party_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_party_strip)
+
+	# --- BOTTOM-RIGHT: Minimap Radar (above control hints) ---
+	_radar = MinimapRadarScript.new()
+	_radar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_radar.offset_right = -20
+	_radar.offset_left = -144
+	_radar.offset_bottom = -64
+	_radar.offset_top = -188
+	add_child(_radar)
 
 	# --- BOTTOM-RIGHT: Quick Control Hints + Menu Trigger ---
 	var hints_row := HBoxContainer.new()

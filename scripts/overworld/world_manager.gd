@@ -35,6 +35,10 @@ var _float_time: float = 0.0
 var _is_loading_zone: bool = false
 var _in_battle: bool = false
 
+var _follower_node: Node3D = null
+var _follower_species_id: String = ""
+var _follower_glb_cache: Dictionary = {}
+
 
 func _ready() -> void:
 	_ensure_player()
@@ -46,6 +50,8 @@ func _ready() -> void:
 		EventBus.battle_ended.connect(_on_battle_ended_guard)
 	if not EventBus.starter_chosen.is_connected(_on_starter_chosen_world):
 		EventBus.starter_chosen.connect(_on_starter_chosen_world)
+	if not EventBus.party_changed.is_connected(_refresh_follower):
+		EventBus.party_changed.connect(_refresh_follower)
 
 
 func _exit_tree() -> void:
@@ -57,17 +63,23 @@ func _exit_tree() -> void:
 		EventBus.battle_ended.disconnect(_on_battle_ended_guard)
 	if EventBus.starter_chosen.is_connected(_on_starter_chosen_world):
 		EventBus.starter_chosen.disconnect(_on_starter_chosen_world)
+	if EventBus.party_changed.is_connected(_refresh_follower):
+		EventBus.party_changed.disconnect(_refresh_follower)
+	if _follower_node != null and is_instance_valid(_follower_node):
+		_follower_node.queue_free()
+	_follower_node = null
+	_follower_glb_cache.clear()
 	current_zone = null
 
 
 func _on_starter_chosen_world(species_id: String) -> void:
-	if current_zone == null or not is_instance_valid(current_zone):
-		return
-	var orb: Node = current_zone.find_child("StarterOrb_" + species_id, true, false)
-	if orb != null and is_instance_valid(orb):
-		if orb is Node3D:
-			(orb as Node3D).visible = false
-		orb.remove_from_group("interactable")
+	if current_zone != null and is_instance_valid(current_zone):
+		var orb: Node = current_zone.find_child("StarterOrb_" + species_id, true, false)
+		if orb != null and is_instance_valid(orb):
+			if orb is Node3D:
+				(orb as Node3D).visible = false
+			orb.remove_from_group("interactable")
+	_refresh_follower()
 
 
 func _on_battle_started_guard(_ctx: Dictionary) -> void:
@@ -132,14 +144,76 @@ func load_zone(raw_zone_id: String, spawn_point: String = "default") -> void:
 		spawn_pos = GameState.player_position
 	player.global_position = spawn_pos
 	player.velocity = Vector3.ZERO
+	if player.has_method("set_interior_mode"):
+		player.set_interior_mode(zone.is_interior)
 	if spawn_point == "saved":
 		player.set_facing_yaw(GameState.player_facing_yaw)
 
 	_encounter_cooldown = 2.0
 	_is_loading_zone = false
 	GameState.set_active_zone(zone_id, spawn_pos)
+	_refresh_follower()
+	if _follower_node != null and is_instance_valid(_follower_node):
+		_follower_node.global_position = spawn_pos + Vector3(0.0, 0.0, 2.0)
 	zone_banner_requested.emit(zone.zone_display_name)
 	EventBus.hud_message.emit(zone.zone_display_name, 2.2)
+
+
+func _refresh_follower() -> void:
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	var lead: Dictionary = GameState.get_first_alive_creature()
+	if lead.is_empty() and not GameState.party.is_empty():
+		lead = GameState.party[0]
+	var sp_id := str(lead.get("model_id", lead.get("species_id", "")))
+	if sp_id.is_empty():
+		if _follower_node != null and is_instance_valid(_follower_node):
+			_follower_node.queue_free()
+			_follower_node = null
+		_follower_species_id = ""
+		return
+	if sp_id == _follower_species_id and _follower_node != null and is_instance_valid(_follower_node):
+		_follower_node.visible = is_active
+		return
+
+	if _follower_node != null and is_instance_valid(_follower_node):
+		remove_child(_follower_node)
+		_follower_node.queue_free()
+		_follower_node = null
+
+	_follower_species_id = sp_id
+	var root := Node3D.new()
+	root.name = "Follower_" + sp_id
+	var glb_path := "res://assets/models/%s.glb" % sp_id
+	var packed: Variant = _follower_glb_cache.get(glb_path, null)
+	if packed == null:
+		if ResourceLoader.exists(glb_path):
+			packed = load(glb_path)
+			_follower_glb_cache[glb_path] = packed if packed is PackedScene else false
+		else:
+			_follower_glb_cache[glb_path] = false
+	if packed is PackedScene:
+		var inst: Node = (packed as PackedScene).instantiate()
+		if inst is Node3D:
+			(inst as Node3D).scale = Vector3.ONE * 0.92
+		root.add_child(inst)
+	else:
+		var mesh := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.42
+		sm.height = 0.84
+		mesh.mesh = sm
+		mesh.position = Vector3(0.0, 0.45, 0.0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("#F59E0B")
+		mesh.material_override = mat
+		root.add_child(mesh)
+
+	add_child(root)
+	if player != null and is_instance_valid(player):
+		root.global_position = player.global_position + Vector3(0.0, 0.0, 2.0)
+	root.visible = is_active
+	_follower_node = root
 
 
 func _process(delta: float) -> void:
@@ -149,6 +223,38 @@ func _process(delta: float) -> void:
 	_float_time += delta
 	if _encounter_cooldown > 0.0:
 		_encounter_cooldown = maxf(0.0, _encounter_cooldown - delta)
+
+	# Update 3D follower creature trailing smoothly behind player
+	if _follower_node != null and is_instance_valid(_follower_node) and player != null and is_instance_valid(player):
+		var target_pos: Vector3 = player.global_position
+		var to_player: Vector3 = target_pos - _follower_node.global_position
+		to_player.y = 0.0
+		var dist: float = to_player.length()
+		if dist > 10.5:
+			_follower_node.global_position = target_pos + Vector3(0.0, 0.0, 2.0)
+		elif dist > 2.05:
+			var dir: Vector3 = to_player.normalized()
+			var move_speed := clampf((dist - 1.6) * 4.8, 3.0, 12.2)
+			_follower_node.global_position += dir * move_speed * delta
+			_follower_node.global_position.y = absf(sin(_float_time * (8.5 if move_speed > 7.5 else 6.2))) * (0.24 if move_speed > 7.5 else 0.16)
+			_follower_node.rotation.y = lerp_angle(_follower_node.rotation.y, atan2(dir.x, dir.z), clampf(delta * 10.0, 0.0, 1.0))
+			_follower_node.scale.y = 0.96 + absf(sin(_float_time * 6.2)) * 0.08
+		else:
+			_follower_node.global_position.y = lerpf(_follower_node.global_position.y, 0.0, clampf(delta * 10.0, 0.0, 1.0))
+			_follower_node.scale.y = 1.0 + sin(_float_time * 2.6) * 0.03
+
+	# Animate reactive tall grass tufts when player walks near/through them
+	if player != null and is_instance_valid(player) and not current_zone.grass_tufts.is_empty():
+		var p_pos: Vector3 = player.global_position
+		for i in range(current_zone.grass_tufts.size()):
+			var tuft: Node3D = current_zone.grass_tufts[i]
+			if tuft == null or not is_instance_valid(tuft):
+				continue
+			var d_sq := tuft.global_position.distance_squared_to(p_pos)
+			if d_sq < 6.25:
+				tuft.rotation.z = sin(_float_time * 11.0 + float(i)) * 0.24
+			else:
+				tuft.rotation.z = sin(_float_time * 1.6 + float(i) * 0.9) * 0.045
 
 	# Animate cached floating props directly (no per-frame scene tree group scan)
 	for prop in current_zone.floating_props:

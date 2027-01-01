@@ -51,6 +51,8 @@ var _enemy_model: Node3D = null
 var _player_base_scale: float = 1.0
 var _enemy_base_scale: float = 1.0
 var _elapsed: float = 0.0
+var _shake_time: float = 0.0
+var _shake_intensity: float = 0.0
 
 
 func _ready() -> void:
@@ -151,6 +153,9 @@ func setup_battle(context: Dictionary) -> void:
 	# BattleScene emits log_message once per timed event; avoid double-printing via EventBus.
 	engine.emit_message_to_bus = false
 	var start_res := engine.start_battle(context, p_party, e_party, strict_gimmicks)
+	if vfx != null:
+		vfx.set_weather(engine.weather)
+		vfx.set_terrain(engine.terrain)
 	_spawn_active_models()
 	_set_camera_mode("idle", CAM_IDLE_TARGET, 0.0)
 	_play_bgm_for_context(context)
@@ -501,6 +506,9 @@ func submit_player_action(action: Dictionary) -> void:
 		if _is_exiting or not is_instance_valid(self) or not is_inside_tree():
 			return
 
+	if vfx != null:
+		vfx.set_weather(engine.weather)
+		vfx.set_terrain(engine.terrain)
 	_emit_ui_state()
 	_busy = false
 
@@ -638,6 +646,16 @@ func _play_event(ev: Dictionary) -> void:
 				tw.tween_property(atk_node, "position", start_p, 0.16)
 			if not await _wait_sec(0.28):
 				return
+		"weather":
+			if vfx != null:
+				vfx.set_weather(str(ev.get("weather", "")))
+			if not await _wait_sec(0.25):
+				return
+		"terrain":
+			if vfx != null:
+				vfx.set_terrain(str(ev.get("terrain", "")))
+			if not await _wait_sec(0.25):
+				return
 		"damage":
 			var side := str(ev.get("side", "enemy"))
 			var def_node := _player_model if side == "player" else _enemy_model
@@ -647,7 +665,11 @@ func _play_event(ev: Dictionary) -> void:
 			var m_type := str(ev.get("move_type", "Normal"))
 			var hit_sfx := "res://assets/audio/hit_super.wav" if eff > 1.0 else ("res://assets/audio/hit_resist.wav" if eff < 1.0 else "res://assets/audio/hit_normal.wav")
 			_play_sfx(hit_sfx)
-			vfx.play_attack_impact(def_node, m_type, eff)
+			vfx.play_attack_impact(def_node, m_type, eff, crit)
+			if crit:
+				_trigger_camera_shake(0.26, 0.22)
+			elif eff >= 2.0:
+				_trigger_camera_shake(0.18, 0.16)
 			damage_popup.emit(side, amt, crit, eff)
 			_emit_ui_state()
 			if not await _wait_sec(0.36):
@@ -693,6 +715,11 @@ func _play_event(ev: Dictionary) -> void:
 
 # --- Camera Choreography ---
 
+func _trigger_camera_shake(intensity: float, duration: float) -> void:
+	_shake_intensity = maxf(_shake_intensity, intensity)
+	_shake_time = maxf(_shake_time, duration)
+
+
 func _set_camera_mode(mode: String, focus: Vector3, duration: float) -> void:
 	_cam_mode = mode
 	_cam_focus_point = focus
@@ -734,7 +761,15 @@ func _process(delta: float) -> void:
 	if _cam_mode == "idle":
 		desired_pos += Vector3(sin(_elapsed * 0.45) * 0.9, sin(_elapsed * 0.3) * 0.25, cos(_elapsed * 0.4) * 0.5)
 
-	camera.position = camera.position.lerp(desired_pos, clampf(delta * 4.2, 0.0, 1.0))
+	var shake_offset := Vector3.ZERO
+	if _shake_time > 0.0:
+		_shake_time = maxf(0.0, _shake_time - delta)
+		var mag := _shake_intensity * clampf(_shake_time * 5.0, 0.0, 1.0)
+		shake_offset = Vector3(sin(_elapsed * 65.0) * mag, cos(_elapsed * 78.0) * mag * 0.7, 0.0)
+		if _shake_time <= 0.0:
+			_shake_intensity = 0.0
+
+	camera.position = camera.position.lerp(desired_pos, clampf(delta * 4.2, 0.0, 1.0)) + shake_offset
 	if camera.position.distance_squared_to(_cam_target_look) > 0.01:
 		camera.look_at(_cam_target_look, Vector3.UP)
 

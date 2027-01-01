@@ -17,6 +17,7 @@ var _content_container: Control
 var _status_toast: Label
 var _current_tab: String = "party"
 var _selected_party_idx: int = 0
+var _dex_filter: String = "all"
 var _is_open: bool = false
 
 
@@ -548,13 +549,68 @@ func _render_dex_tab() -> void:
 	summary.add_theme_color_override("font_color", CreatrezUITheme.ACCENT_GOLD)
 	vb.add_child(summary)
 
+	# Filter Chips Bar
+	var filter_row := HBoxContainer.new()
+	filter_row.add_theme_constant_override("separation", 8)
+	for fpair in [
+		["all", "ALL"],
+		["caught", "CAUGHT"],
+		["seen", "SEEN"],
+		["mega", "MEGA"],
+		["gmax", "G-MAX"],
+	]:
+		var fid: String = str(fpair[0])
+		var active: bool = (_dex_filter == fid)
+		var fbtn := Button.new()
+		fbtn.text = str(fpair[1])
+		fbtn.custom_minimum_size = Vector2(88, 30)
+		CreatrezUITheme.style_button(
+			fbtn,
+			CreatrezUITheme.ACCENT_GOLD if active else CreatrezUITheme.ACCENT_CYAN,
+			Color(0.14, 0.21, 0.34, 0.98) if active else Color("#0f172a"),
+			0.10,
+			11
+		)
+		fbtn.pressed.connect(func():
+			_dex_filter = fid
+			_switch_tab("dex")
+		)
+		filter_row.add_child(fbtn)
+	vb.add_child(filter_row)
+
+	var filtered_list: Array = []
+	for sp in base_list:
+		var sid := str(sp.get("id", ""))
+		var seen := GameState.pokedex_seen.has(sid)
+		var caught := GameState.pokedex_caught.has(sid)
+		var mega_dict: Variant = sp.get("mega_form", {})
+		var gmax_dict: Variant = sp.get("gmax_form", {})
+		var has_mega: bool = (mega_dict is Dictionary and not mega_dict.is_empty())
+		var has_gmax: bool = (gmax_dict is Dictionary and not gmax_dict.is_empty())
+		match _dex_filter:
+			"caught":
+				if not caught: continue
+			"seen":
+				if not seen: continue
+			"mega":
+				if not has_mega: continue
+			"gmax":
+				if not has_gmax: continue
+		filtered_list.append(sp)
+
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	vb.add_child(grid)
 
-	for sp in base_list:
+	if filtered_list.is_empty():
+		var empty_l := Label.new()
+		empty_l.text = "No creatures match this filter yet."
+		empty_l.add_theme_color_override("font_color", CreatrezUITheme.TEXT_MUTED)
+		vb.add_child(empty_l)
+
+	for sp in filtered_list:
 		var sid := str(sp.get("id", ""))
 		var seen := GameState.pokedex_seen.has(sid)
 		var caught := GameState.pokedex_caught.has(sid)

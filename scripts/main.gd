@@ -88,6 +88,8 @@ func _exit_tree() -> void:
 	if _bgm_player != null and is_instance_valid(_bgm_player):
 		_bgm_player.stop()
 	_clear_battle_scene()
+	_audio_cache.clear()
+	_scene_cache.clear()
 
 
 func _setup_story() -> void:
@@ -694,6 +696,16 @@ func _wire_battle_hud(battle_node: Node, hud: Control) -> void:
 		)
 
 
+func _to_bool(v: Variant) -> bool:
+	if v is bool:
+		return v
+	if v is int or v is float:
+		return v != 0
+	if v is Dictionary:
+		return bool((v as Dictionary).get("available", false))
+	return false
+
+
 func _on_battle_ui_state_updated(state: Dictionary) -> void:
 	if _battle_hud == null or not is_instance_valid(_battle_hud) or _battle_ending:
 		return
@@ -703,22 +715,28 @@ func _on_battle_ui_state_updated(state: Dictionary) -> void:
 		_battle_hud.call("set_enemy_creature", enemy)
 	if not player_cr.is_empty() and _battle_hud.has_method("set_player_creature"):
 		_battle_hud.call("set_player_creature", player_cr)
+	var b_run := _to_bool(state.get("can_run", _battle_instance.call("can_run") if _battle_instance != null and _battle_instance.has_method("can_run") else false))
+	var b_catch := _to_bool(state.get("can_catch", _battle_instance.call("can_catch") if _battle_instance != null and _battle_instance.has_method("can_catch") else false))
+	var gimmicks: Dictionary = state.get("gimmicks", {}) if state.get("gimmicks") is Dictionary else {}
+	var b_mega := _to_bool(state.get("can_mega", gimmicks.get("mega", false)))
+	var b_z := _to_bool(state.get("can_z_move", gimmicks.get("z_move", false)))
+	var b_dmax := _to_bool(state.get("can_dynamax", gimmicks.get("dynamax", false)))
 	if _battle_hud.has_method("set_battle_options"):
 		_battle_hud.call("set_battle_options", {
-			"can_run": bool(state.get("can_run", false)),
-			"can_catch": bool(state.get("can_catch", false)),
-			"can_mega": bool(state.get("can_mega", false)),
-			"can_z_move": bool(state.get("can_z_move", false)),
-			"can_dynamax": bool(state.get("can_dynamax", false)),
+			"can_run": b_run,
+			"can_catch": b_catch,
+			"can_mega": b_mega,
+			"can_z_move": b_z,
+			"can_dynamax": b_dmax,
 		})
 	var moves: Array = state.get("moves", [])
 	var enemy_types: Array = enemy.get("types", [])
 	if _battle_hud.has_method("set_moves"):
-		_battle_hud.call("set_moves", moves, enemy_types, false, bool(player_cr.get("is_dynamax", false)))
+		_battle_hud.call("set_moves", moves, enemy_types, false, _to_bool(player_cr.get("is_dynamax", false)))
 	if _battle_hud.has_method("reset_gimmick_toggles"):
 		_battle_hud.call("reset_gimmick_toggles")
 	if _battle_hud.has_method("set_actions_enabled"):
-		_battle_hud.call("set_actions_enabled", not bool(state.get("is_over", false)))
+		_battle_hud.call("set_actions_enabled", not _to_bool(state.get("is_over", false)))
 
 
 func _on_battle_log_message(text: String) -> void:

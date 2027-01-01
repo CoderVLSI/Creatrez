@@ -42,9 +42,11 @@ var _move_meta: Array[Dictionary] = []
 var _btn_mega: Button
 var _btn_zmove: Button
 var _btn_dynamax: Button
+var _btn_quick_orb: Button
 var _btn_bag: Button
 var _btn_party: Button
 var _btn_run: Button
+var _quick_orb_id: String = ""
 
 var _drawer_overlay: PanelContainer
 var _drawer_title: Label
@@ -136,6 +138,7 @@ func set_battle_options(options: Dictionary) -> void:
 	if not _can_dynamax:
 		_use_dynamax = false
 	_refresh_gimmick_buttons()
+	_refresh_quick_orb_button()
 	_btn_run.disabled = not _can_run or not _actions_enabled
 
 
@@ -415,17 +418,17 @@ func _build_ui() -> void:
 	_player_plate.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_player_plate.offset_right = -28
 	_player_plate.offset_left = -388
-	_player_plate.offset_bottom = -170
-	_player_plate.offset_top = -268
+	_player_plate.offset_bottom = -208
+	_player_plate.offset_top = -306
 	add_child(_player_plate)
 
-	# BOTTOM COMMAND DOCK (compact height for clear stadium pitch view)
+	# BOTTOM COMMAND DOCK (compact height for clear stadium pitch view, zero row clipping)
 	var dock := PanelContainer.new()
 	dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	dock.offset_left = 18
 	dock.offset_right = -18
-	dock.offset_top = -162
-	dock.offset_bottom = -12
+	dock.offset_top = -198
+	dock.offset_bottom = -10
 	dock.add_theme_stylebox_override(
 		"panel",
 		CreatrezUITheme.make_panel_style(Color(0.04, 0.07, 0.14, 0.92), CreatrezUITheme.ACCENT_CYAN, 0.0, 4, 14, 0.55, 12, 8)
@@ -515,11 +518,25 @@ func _build_ui() -> void:
 		grid.add_child(btn)
 		_move_buttons.append(btn)
 
-	# Right: BAG / PARTY / RUN
+	# Right: QUICK ORB / BAG / PARTY / RUN
 	var act_vb := VBoxContainer.new()
-	act_vb.custom_minimum_size = Vector2(148, 0)
-	act_vb.add_theme_constant_override("separation", 8)
+	act_vb.custom_minimum_size = Vector2(154, 0)
+	act_vb.add_theme_constant_override("separation", 6)
 	dock_hb.add_child(act_vb)
+
+	_btn_quick_orb = Button.new()
+	_btn_quick_orb.text = "ORB"
+	_btn_quick_orb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_btn_quick_orb.expand_icon = true
+	_btn_quick_orb.add_theme_constant_override("icon_max_width", 22)
+	CreatrezUITheme.style_button(_btn_quick_orb, CreatrezUITheme.ACCENT_CYAN, Color("#0f172a"), 0.10, 12)
+	_btn_quick_orb.pressed.connect(func():
+		if not _actions_enabled or not _can_catch or _quick_orb_id.is_empty():
+			return
+		_close_drawer()
+		item_selected.emit(_quick_orb_id)
+	)
+	act_vb.add_child(_btn_quick_orb)
 
 	_btn_bag = Button.new()
 	_btn_bag.text = "BAG"
@@ -527,23 +544,23 @@ func _build_ui() -> void:
 	if bag_icon != null:
 		_btn_bag.icon = bag_icon
 		_btn_bag.expand_icon = true
-		_btn_bag.add_theme_constant_override("icon_max_width", 26)
+		_btn_bag.add_theme_constant_override("icon_max_width", 22)
 	_btn_bag.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	CreatrezUITheme.style_button(_btn_bag, CreatrezUITheme.ACCENT_GOLD, Color("#0f172a"), 0.10, 14)
+	CreatrezUITheme.style_button(_btn_bag, CreatrezUITheme.ACCENT_GOLD, Color("#0f172a"), 0.10, 13)
 	_btn_bag.pressed.connect(_open_bag_drawer)
 	act_vb.add_child(_btn_bag)
 
 	_btn_party = Button.new()
 	_btn_party.text = "PARTY"
 	_btn_party.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	CreatrezUITheme.style_button(_btn_party, CreatrezUITheme.ACCENT_EMERALD, Color("#0f172a"), 0.10, 14)
+	CreatrezUITheme.style_button(_btn_party, CreatrezUITheme.ACCENT_EMERALD, Color("#0f172a"), 0.10, 13)
 	_btn_party.pressed.connect(_open_party_drawer)
 	act_vb.add_child(_btn_party)
 
 	_btn_run = Button.new()
 	_btn_run.text = "RUN"
 	_btn_run.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	CreatrezUITheme.style_button(_btn_run, CreatrezUITheme.ACCENT_CORAL, Color("#0f172a"), 0.10, 14)
+	CreatrezUITheme.style_button(_btn_run, CreatrezUITheme.ACCENT_CORAL, Color("#0f172a"), 0.10, 13)
 	_btn_run.pressed.connect(func():
 		_close_drawer()
 		run_selected.emit()
@@ -551,14 +568,15 @@ func _build_ui() -> void:
 	act_vb.add_child(_btn_run)
 
 	_refresh_gimmick_buttons()
+	_refresh_quick_orb_button()
 
 	# Drawer Overlay (Bag / Party)
 	_drawer_overlay = PanelContainer.new()
 	_drawer_overlay.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_drawer_overlay.offset_right = -24
 	_drawer_overlay.offset_left = -384
-	_drawer_overlay.offset_bottom = -170
-	_drawer_overlay.offset_top = -480
+	_drawer_overlay.offset_bottom = -208
+	_drawer_overlay.offset_top = -518
 	_drawer_overlay.visible = false
 	_drawer_overlay.add_theme_stylebox_override(
 		"panel",
@@ -820,6 +838,49 @@ func _refresh_gimmick_buttons() -> void:
 	_style_gimmick_btn(_btn_mega, _can_mega, _use_mega, CreatrezUITheme.ACCENT_CYAN, "MEGA", "icon_mega_watch")
 	_style_gimmick_btn(_btn_zmove, _can_z_move, _use_z_move, CreatrezUITheme.ACCENT_GOLD, "Z-MOVE", "icon_z_ring")
 	_style_gimmick_btn(_btn_dynamax, _can_dynamax, _use_dynamax, CreatrezUITheme.ACCENT_DYNAMAX, "DYNAMAX", "icon_dynamax_band")
+
+
+func _refresh_quick_orb_button() -> void:
+	if _btn_quick_orb == null:
+		return
+	if not _can_catch:
+		_btn_quick_orb.visible = false
+		_quick_orb_id = ""
+		return
+	var items: Dictionary = _bag_items if not _bag_items.is_empty() else GameState.inventory
+	var aliases := {"pokeball": "aero_ball", "great_ball": "great_orb", "ultra_ball": "ultra_orb"}
+	var counts: Dictionary = {}
+	for raw_id in items.keys():
+		var q := int(items[raw_id])
+		if q <= 0:
+			continue
+		var norm := str(aliases.get(str(raw_id), str(raw_id)))
+		counts[norm] = int(counts.get(norm, 0)) + q
+	var preferred: Array[String] = ["aero_ball", "great_orb", "ultra_orb", "den_orb", "dusk_orb", "master_crown"]
+	var chosen := ""
+	var chosen_qty := 0
+	for oid in preferred:
+		var c := int(counts.get(oid, 0))
+		if c > 0:
+			chosen = oid
+			chosen_qty = c
+			break
+	if chosen.is_empty():
+		_btn_quick_orb.visible = false
+		_quick_orb_id = ""
+		return
+	_quick_orb_id = chosen
+	_btn_quick_orb.visible = true
+	_btn_quick_orb.disabled = not _actions_enabled
+	var def := CreatrezItems.get_item(chosen)
+	var short_name := str(def.get("name", "ORB")).replace(" Ball", "").replace(" Orb", "").to_upper()
+	_btn_quick_orb.text = "%s ×%d" % [short_name, chosen_qty]
+	_btn_quick_orb.tooltip_text = "Quick-throw %s (1 click)" % str(def.get("name", chosen))
+	var icon_tex := CreatrezUITheme.load_orb_icon(chosen)
+	if icon_tex != null:
+		_btn_quick_orb.icon = icon_tex
+	var col := Color.from_string(str(def.get("color", "#06b6d4")), CreatrezUITheme.ACCENT_CYAN)
+	CreatrezUITheme.style_button(_btn_quick_orb, col, Color("#0f172a"), 0.10, 12)
 
 
 func _style_move_button(btn: Button, type_col: Color) -> void:
